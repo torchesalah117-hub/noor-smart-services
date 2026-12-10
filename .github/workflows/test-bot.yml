@@ -25,3 +25,4 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: python bot.py
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
