@@ -25,4 +25,4 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
-          python -c 'import os; from groq import Groq; c=Groq(api_key=os.environ["GROQ_API_KEY"]); r=c.chat.completions.create(model="llama-3.3-70b-versatile", messages=[{"role":"user","content":"Reply with OK"}]); print(r.choices[0].message.content)'
+          python -c 'import os; from groq import Groq; c=Groq(api_key=os.environ["GROQ_API_KEY"]); r=c.chat.completions.create(model="openai/gpt-oss-120b", messages=[{"role":"user","content":"Reply with OK"}]); print(r.choices[0].message.content)'
