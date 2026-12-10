@@ -2,6 +2,11 @@
 import os
 import asyncio
 import logging
+import json
+import urllib.request
+import urllib.error
+import base64
+from io import BytesIO
 
 from groq import Groq
 from telegram import Update, ReplyKeyboardMarkup
@@ -29,6 +34,7 @@ MENU = [
     ["🌐 البحث عن المعلومات"],
     ["🕌 القسم الإسلامي"],
     ["🎨 إنشاء الصور"],
+    ["🎬 إنشاء الفيديوهات"],
 ]
 
 SYSTEM = """
@@ -73,6 +79,41 @@ SERVICES = {
     ),
 }
 
+def generate_image(prompt):
+    account_id = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+    api_token = os.environ["CLOUDFLARE_API_TOKEN"]
+
+    url = (
+        "https://api.cloudflare.com/client/v4/accounts/"
+        + account_id
+        + "/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    )
+
+    data = json.dumps({
+        "prompt": prompt,
+        "steps": 4
+    }).encode("utf-8")
+
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Authorization": "Bearer " + api_token,
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=180) as response:
+        result = json.loads(response.read().decode("utf-8"))
+
+    if not result.get("success"):
+        raise Exception(str(result.get("errors", "Cloudflare error")))
+
+    image_base64 = result["result"]["image"]
+    return base64.b64decode(image_base64)
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["mode"] = None
 
@@ -87,8 +128,22 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=keyboard
     )
 
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_text = update.message.text
+
+    if user_text == "🎨 إنشاء الصور":
+        context.user_data["mode"] = "image"
+        await update.message.reply_text(
+            "🎨 اكتب وصف الصورة التي تريد إنشاءها:"
+        )
+        return
+
+    if user_text == "🎬 إنشاء الفيديوهات":
+        await update.message.reply_text(
+            "🎬 إنشاء الفيديوهات غير مفعّل بعد. سنضيف خدمة الفيديو لاحقاً."
+        )
+        return
 
     if user_text in SERVICES:
         mode, prompt = SERVICES[user_text]
@@ -98,32 +153,48 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if user_text == "🎤 التحدث بالصوت":
         await update.message.reply_text(
-            "🎤 خدمة الصوت تحتاج إلى ربط نظام تحويل الصوت إلى نص. سنضيفها في مرحلة قادمة."
+            "🎤 خدمة الصوت سنضيفها في مرحلة قادمة."
         )
         return
 
     if user_text == "🖼️ تحليل الصور":
         await update.message.reply_text(
-            "🖼️ خدمة تحليل الصور تحتاج إلى ربط نموذج يدعم الصور. سنضيفها في مرحلة قادمة."
+            "🖼️ خدمة تحليل الصور سنضيفها في مرحلة قادمة."
         )
         return
 
     if user_text == "📄 ملفات PDF":
         await update.message.reply_text(
-            "📄 أستطيع تلخيص ملفات PDF بعد إضافة نظام قراءة الملفات. سنربطها في مرحلة قادمة."
+            "📄 خدمة قراءة ملفات PDF سنضيفها في مرحلة قادمة."
         )
         return
 
-    if user_text == "🎨 إنشاء الصور":
-        await update.message.reply_text(
-            "🎨 إنشاء الصور يحتاج إلى خدمة توليد صور وربط مفتاحها. سنضيفها في مرحلة قادمة."
-        )
-        return
+    mode = context.user_data.get("mode", "أجب عن سؤال المستخدم.")
 
-    mode = context.user_data.get(
-        "mode",
-        "أجب عن سؤال المستخدم."
-    )
+    if mode == "image":
+        waiting = await update.message.reply_text(
+            "🎨 جاري إنشاء صورتك، انتظر قليلاً..."
+        )
+
+        try:
+            image_bytes = await asyncio.to_thread(
+                generate_image,
+                user_text
+            )
+
+            await waiting.delete()
+
+            await update.message.reply_photo(
+                photo=BytesIO(image_bytes),
+                caption="✨ تم إنشاء صورتك بالذكاء الاصطناعي"
+            )
+
+        except Exception:
+            logger.exception("Image generation failed")
+            await waiting.edit_text(
+                "عذراً، لم أستطع إنشاء الصورة. تحقق من إعدادات Cloudflare وحاول مجدداً."
+            )
+        return
 
     waiting = await update.message.reply_text(
         "⏳ جاري العمل، انتظر قليلاً..."
@@ -163,11 +234,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "عذراً، حدث خطأ مؤقت. حاول مرة أخرى."
         )
 
+
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "🤖 بوت الخدمات الذكي\n"
         "استعمل /start لعرض قائمة الخدمات."
     )
+
 
 def main():
     app = Application.builder().token(
@@ -186,6 +259,7 @@ def main():
 
     print("Smart bot is running...")
     app.run_polling()
+
 
 if __name__ == "__main__":
     main()
