@@ -2,6 +2,7 @@
 import os
 import asyncio
 import logging
+
 from groq import Groq
 from telegram import Update, ReplyKeyboardMarkup
 from telegram.ext import (
@@ -12,14 +13,13 @@ from telegram.ext import (
     filters
 )
 
-# إعداد سجل الأخطاء
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# الاتصال بـ Groq
 client = Groq(api_key=os.environ["GROQ_API_KEY"])
 
-# قائمة الخدمات
+MODEL = "openai/gpt-oss-120b"
+
 MENU = [
     ["🤖 اسأل الذكاء الاصطناعي"],
     ["✍️ كتابة منشور", "🌍 ترجمة"],
@@ -31,74 +31,98 @@ MENU = [
     ["🎨 إنشاء الصور"],
 ]
 
-# تعليمات المساعد
 SYSTEM = """
-أنت مساعد ذكي للخدمات العامة.
-أجب باللغة التي يستعملها المستخدم.
-كن واضحاً ومهذباً ومفيداً.
-ساعد في الإجابة والكتابة والترجمة والتلخيص
-وتوليد الأفكار.
-لا تخترع المعلومات إذا لم تكن متأكداً منها.
+أنت مساعد ذكي متعدد الخدمات.
+أجب بلغة المستخدم وبطريقة واضحة ومهذبة.
+لا تخترع المعلومات.
+إذا لم تكن متأكداً من معلومة فقل ذلك.
 """
 
-# رسالة البداية
+SERVICES = {
+    "🤖 اسأل الذكاء الاصطناعي": (
+        "أجب عن سؤال المستخدم.",
+        "اكتب سؤالك الآن:"
+    ),
+    "✍️ كتابة منشور": (
+        "اكتب منشوراً احترافياً وجذاباً.",
+        "ما موضوع المنشور؟"
+    ),
+    "🌍 ترجمة": (
+        "ترجم النص مع الحفاظ على المعنى.",
+        "أرسل النص الذي تريد ترجمته:"
+    ),
+    "📝 تلخيص نص": (
+        "لخص النص واستخرج أهم النقاط.",
+        "أرسل النص الذي تريد تلخيصه:"
+    ),
+    "💡 أفكار إبداعية": (
+        "اقترح أفكاراً إبداعية وعملية.",
+        "ما المجال الذي تريد أفكاراً عنه؟"
+    ),
+    "💻 مساعد البرمجة": (
+        "أنت خبير برمجة. اشرح الحل خطوة بخطوة واكتب كوداً واضحاً.",
+        "ما المشكلة البرمجية التي تريد حلها؟"
+    ),
+    "🌐 البحث عن المعلومات": (
+        "ساعد المستخدم في فهم الموضوع، واذكر إن كانت المعلومة تحتاج إلى تحقق من مصدر حديث.",
+        "ما المعلومة التي تبحث عنها؟"
+    ),
+    "🕌 القسم الإسلامي": (
+        "أنت مساعد إسلامي. أجب بالاعتماد على القرآن والسنة الصحيحة. لا تنسب حديثاً للنبي دون التأكد من صحته. وضح مواضع الخلاف، وإذا لم تكن متأكداً فقل ذلك.",
+        "مرحباً بك في القسم الإسلامي 🕌\nاكتب سؤالك عن الصلاة أو الأذكار أو الأدعية أو السيرة:"
+    ),
+}
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["mode"] = None
+
     keyboard = ReplyKeyboardMarkup(
         MENU,
         resize_keyboard=True
     )
 
-    context.user_data["mode"] = None
-
     await update.message.reply_text(
         "مرحباً بك في بوت الخدمات الذكي 🤖\n\n"
-        "أنا مساعدك الذكي، أستطيع مساعدتك في:\n"
-        "✅ الإجابة عن الأسئلة\n"
-        "✅ كتابة المنشورات\n"
-        "✅ الترجمة\n"
-        "✅ تلخيص النصوص\n"
-        "✅ اقتراح الأفكار\n\n"
-        "اختر الخدمة من القائمة:",
+        "اختر الخدمة التي تريد استعمالها:",
         reply_markup=keyboard
     )
 
-# معالجة الرسائل
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_text = update.message.text
 
-    text = update.message.text
-
-    services = {
-        "🤖 اسأل الذكاء الاصطناعي": (
-            "أجب عن سؤال المستخدم",
-            "اكتب سؤالك الآن:"
-        ),
-        "✍️ كتابة منشور": (
-            "اكتب منشوراً احترافياً وجذاباً",
-            "ما موضوع المنشور؟"
-        ),
-        "🌍 ترجمة": (
-            "ترجم النص مع الحفاظ على المعنى",
-            "أرسل النص الذي تريد ترجمته:"
-        ),
-        "📝 تلخيص نص": (
-            "لخص النص واستخرج أهم النقاط",
-            "أرسل النص الذي تريد تلخيصه:"
-        ),
-        "💡 أفكار إبداعية": (
-            "اقترح أفكاراً إبداعية وعملية",
-            "ما المجال الذي تريد أفكاراً عنه؟"
-        )
-    }
-
-    if text in services:
-        mode, question = services[text]
+    if user_text in SERVICES:
+        mode, prompt = SERVICES[user_text]
         context.user_data["mode"] = mode
-        await update.message.reply_text(question)
+        await update.message.reply_text(prompt)
+        return
+
+    if user_text == "🎤 التحدث بالصوت":
+        await update.message.reply_text(
+            "🎤 خدمة الصوت تحتاج إلى ربط نظام تحويل الصوت إلى نص. سنضيفها في مرحلة قادمة."
+        )
+        return
+
+    if user_text == "🖼️ تحليل الصور":
+        await update.message.reply_text(
+            "🖼️ خدمة تحليل الصور تحتاج إلى ربط نموذج يدعم الصور. سنضيفها في مرحلة قادمة."
+        )
+        return
+
+    if user_text == "📄 ملفات PDF":
+        await update.message.reply_text(
+            "📄 أستطيع تلخيص ملفات PDF بعد إضافة نظام قراءة الملفات. سنربطها في مرحلة قادمة."
+        )
+        return
+
+    if user_text == "🎨 إنشاء الصور":
+        await update.message.reply_text(
+            "🎨 إنشاء الصور يحتاج إلى خدمة توليد صور وربط مفتاحها. سنضيفها في مرحلة قادمة."
+        )
         return
 
     mode = context.user_data.get(
         "mode",
-        "أجب عن سؤال المستخدم"
+        "أجب عن سؤال المستخدم."
     )
 
     waiting = await update.message.reply_text(
@@ -108,7 +132,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         response = await asyncio.to_thread(
             client.chat.completions.create,
-            model="openai/gpt-oss-120b",
+            model=MODEL,
             messages=[
                 {
                     "role": "system",
@@ -116,7 +140,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 },
                 {
                     "role": "user",
-                    "content": text
+                    "content": user_text
                 }
             ],
             temperature=0.7,
@@ -128,28 +152,23 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not answer:
             answer = "لم أتمكن من إنشاء إجابة. حاول مرة أخرى."
 
-        # إرسال الإجابة على أجزاء إذا كانت طويلة
+        await waiting.delete()
+
         for i in range(0, len(answer), 4000):
             await update.message.reply_text(answer[i:i + 4000])
 
-        await waiting.delete()
-
-    except Exception as e:
-        logger.exception("Groq Error")
+    except Exception:
+        logger.exception("AI request failed")
         await waiting.edit_text(
             "عذراً، حدث خطأ مؤقت. حاول مرة أخرى."
         )
 
-# أمر المساعدة
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "🤖 بوت الخدمات الذكي\n\n"
-        "أستطيع الإجابة والكتابة والترجمة والتلخيص "
-        "واقتراح الأفكار.\n\n"
-        "اضغط /start لعرض الخدمات."
+        "🤖 بوت الخدمات الذكي\n"
+        "استعمل /start لعرض قائمة الخدمات."
     )
 
-# تشغيل البوت
 def main():
     app = Application.builder().token(
         os.environ["TELEGRAM_BOT_TOKEN"]
