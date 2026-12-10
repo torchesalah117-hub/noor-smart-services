@@ -40,11 +40,11 @@ async def ai_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
         answer = response.choices[0].message.content
         await message.edit_text(answer[:4000])
 
-    except Exception as e:
-    print(f"Groq Error: {type(e).__name__}: {e}")
-    await message.edit_text(
-        "عذراً، حدث خطأ مؤقت. حاول مرة أخرى بعد قليل."
-    )
+        except Exception as e:
+        print(f"Groq Error: {type(e).__name__}: {e}")
+        await message.edit_text(
+            "عذراً، حدث خطأ مؤقت. حاول مرة أخرى بعد قليل."
+        )
 
 def main():
     app = Application.builder().token(
