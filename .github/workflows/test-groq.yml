@@ -1,0 +1,28 @@
+
+name: Test Groq AI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Get code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Groq
+        run: pip install groq
+
+      - name: Test AI
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          python -c 'import os; from groq import Groq; c=Groq(api_key=os.environ["GROQ_API_KEY"]); r=c.chat.completions.create(model="llama-3.3-70b-versatile", messages=[{"role":"user","content":"Reply with OK"}]); print(r.choices[0].message.content)'
