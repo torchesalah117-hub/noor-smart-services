@@ -79,6 +79,7 @@ SERVICES = {
     ),
 }
 
+
 def generate_image(prompt):
     account_id = os.environ["CLOUDFLARE_ACCOUNT_ID"]
     api_token = os.environ["CLOUDFLARE_API_TOKEN"]
@@ -103,6 +104,16 @@ def generate_image(prompt):
         },
         method="POST"
     )
+
+    with urllib.request.urlopen(request, timeout=180) as response:
+        result = json.loads(response.read().decode("utf-8"))
+
+    if not result.get("success"):
+        raise Exception(str(result.get("errors")))
+
+    image_base64 = result["result"]["image"]
+    return base64.b64decode(image_base64)
+
 
     with urllib.request.urlopen(request, timeout=180) as response:
         result = json.loads(response.read().decode("utf-8"))
