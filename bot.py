@@ -53,7 +53,8 @@ MENU = [
     ["🕌 القسم الإسلامي"],
     ["🎨 إنشاء الصور", "🪄 تعديل الصور"],
     ["📥 تنزيل الفيديوهات والصور"],
-    ["🎬 إنشاء الفيديوهات"]
+    ["🎬 إنشاء الفيديوهات"],
+    ["🎓 التعليم والدراسة"]
 ]
 
 AI_MODES = {
@@ -86,7 +87,13 @@ SERVICE_BUTTONS = set(AI_MODES) | {
     "📥 تنزيل الفيديوهات والصور",
     "🌐 البحث الحقيقي في الإنترنت",
     "📄 ملفات PDF",
-    "🎬 إنشاء الفيديوهات"
+    "🎬 إنشاء الفيديوهات",
+    "🎓 التعليم والدراسة",
+    "📚 الفروض والاختبارات",
+    "🧠 حل التمارين بالذكاء الاصطناعي",
+    "🎓 شهادة التعليم المتوسط BEM",
+    "🎓 شهادة البكالوريا BAC",
+    "🔙 القائمة الرئيسية"
 }
 
 
@@ -387,6 +394,79 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Reset previous service when selecting a new menu button
     if text in SERVICE_BUTTONS:
         context.user_data.clear()
+
+    # Education section and actions
+    if text == "🎓 التعليم والدراسة":
+        context.user_data.clear()
+        keyboard = ReplyKeyboardMarkup(
+            [
+                ["📚 الفروض والاختبارات"],
+                ["🧠 حل التمارين بالذكاء الاصطناعي"],
+                ["🎓 شهادة التعليم المتوسط BEM"],
+                ["🎓 شهادة البكالوريا BAC"],
+                ["🔙 القائمة الرئيسية"]
+            ],
+            resize_keyboard=True
+        )
+        await message.reply_text(
+            "🎓 قسم التعليم والدراسة\\n\\n"
+            "اختر الخدمة التي تحتاجها:",
+            reply_markup=keyboard
+        )
+        return
+
+    if text == "🔙 القائمة الرئيسية":
+        context.user_data.clear()
+        keyboard = ReplyKeyboardMarkup(MENU, resize_keyboard=True)
+        await message.reply_text(
+            "القائمة الرئيسية:",
+            reply_markup=keyboard
+        )
+        return
+
+    if text in ("📚 الفروض والاختبارات", "🎓 شهادة التعليم المتوسط BEM", "🎓 شهادة البكالوريا BAC"):
+        context.user_data["mode"] = "education_search"
+        context.user_data["education_type"] = text
+        await message.reply_text(
+            "اكتب المادة والسنة الدراسية أو الموضوع الذي تبحث عنه.\\n"
+            "سأبحث لك عن مواضيع وموارد تعليمية، مع إعطاء الأولوية لموقع DzExams."
+        )
+        return
+
+    if text == "🧠 حل التمارين بالذكاء الاصطناعي":
+        context.user_data["mode"] = "education_solve"
+        await message.reply_text(
+            "أرسل نص التمرين أو صورته، وسأساعدك في الحل خطوة بخطوة."
+        )
+        return
+
+    if context.user_data.get("mode") == "education_search":
+        category = context.user_data.get("education_type", "الفروض والاختبارات")
+        query = f"site:dzexams.com {category} {text}"
+        await message.reply_text("🔎 أبحث عن الدروس والمواضيع...")
+        try:
+            result = await asyncio.to_thread(web_search, query)
+            await message.reply_text(result[:4000], disable_web_page_preview=True)
+        except Exception as error:
+            await message.reply_text(f"تعذر البحث: {str(error)[:300]}")
+        context.user_data.clear()
+        return
+
+    if context.user_data.get("mode") == "education_solve":
+        await message.reply_text("🧠 جاري تحليل التمرين وحله خطوة بخطوة...")
+        try:
+            answer = await asyncio.to_thread(
+                ask_ai,
+                "حل التمرين التالي باللغة العربية وبطريقة تعليمية واضحة. " 
+                "اشرح المعطيات والقوانين والخطوات، ثم أعط النتيجة النهائية. "
+                "إذا كانت معلومات التمرين ناقصة فاطلب توضيحاً ولا تخترع معطيات.\\n\\n"
+                + text,
+                "أنت أستاذ متمكن. ساعد التلميذ على الفهم ولا تكتف بالنتيجة."
+            )
+            await message.reply_text(answer[:4000])
+        except Exception as error:
+            await message.reply_text(f"تعذر حل التمرين: {str(error)[:300]}")
+        return
 
     # Image generation
     if context.user_data.get("mode") == "image":
