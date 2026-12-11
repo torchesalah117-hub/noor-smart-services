@@ -3,9 +3,9 @@ import os
 import asyncio
 import logging
 import json
+import base64
 import urllib.request
 import urllib.error
-import base64
 from io import BytesIO
 
 from groq import Groq
@@ -18,11 +18,13 @@ from telegram.ext import (
     filters
 )
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger(__name__)
 
 client = Groq(api_key=os.environ["GROQ_API_KEY"])
-
 MODEL = "openai/gpt-oss-120b"
 
 MENU = [
@@ -34,14 +36,14 @@ MENU = [
     ["🌐 البحث عن المعلومات"],
     ["🕌 القسم الإسلامي"],
     ["🎨 إنشاء الصور"],
-    ["🎬 إنشاء الفيديوهات"],
+    ["🎬 إنشاء الفيديوهات"]
 ]
 
 SYSTEM = """
 أنت مساعد ذكي متعدد الخدمات.
 أجب بلغة المستخدم وبطريقة واضحة ومهذبة.
 لا تخترع المعلومات.
-إذا لم تكن متأكداً من معلومة فقل ذلك.
+إذا لم تكن متأكداً فقل ذلك.
 """
 
 SERVICES = {
@@ -70,13 +72,13 @@ SERVICES = {
         "ما المشكلة البرمجية التي تريد حلها؟"
     ),
     "🌐 البحث عن المعلومات": (
-        "ساعد المستخدم في فهم الموضوع، واذكر إن كانت المعلومة تحتاج إلى تحقق من مصدر حديث.",
+        "ساعد المستخدم في فهم الموضوع، ووضح إن كانت المعلومة تحتاج إلى مصدر حديث.",
         "ما المعلومة التي تبحث عنها؟"
     ),
     "🕌 القسم الإسلامي": (
-        "أنت مساعد إسلامي. أجب بالاعتماد على القرآن والسنة الصحيحة. لا تنسب حديثاً للنبي دون التأكد من صحته. وضح مواضع الخلاف، وإذا لم تكن متأكداً فقل ذلك.",
-        "مرحباً بك في القسم الإسلامي 🕌\nاكتب سؤالك عن الصلاة أو الأذكار أو الأدعية أو السيرة:"
-    ),
+        "أجب بالاعتماد على القرآن والسنة الصحيحة. لا تنسب حديثاً للنبي دون التأكد من صحته.",
+        "مرحباً بك في القسم الإسلامي 🕌\nاكتب سؤالك:"
+    )
 }
 
 
@@ -85,44 +87,48 @@ def generate_image(prompt):
     api_token = os.environ["CLOUDFLARE_API_TOKEN"]
 
     url = (
-        "https://api.cloudflare.com/client/v4/accounts/"
-        + account_id
-        + "/ai/run/@cf/black-forest-labs/flux-1-schnell"
+        f"https://api.cloudflare.com/client/v4/accounts/"
+        f"{account_id}/ai/run/"
+        "@cf/black-forest-labs/flux-1-schnell"
     )
 
-    data = json.dumps({
+    payload = json.dumps({
         "prompt": prompt,
         "steps": 4
     }).encode("utf-8")
 
     request = urllib.request.Request(
         url,
-        data=data,
+        data=payload,
         headers={
-            "Authorization": "Bearer " + api_token,
-            "Content-Type": "application/json"
+            "Authorization": f"Bearer {api_token}",
+            "Content-Type": "application/json",
+            "Accept": "image/png"
         },
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=180) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            content = response.read()
+            content_type = response.headers.get("Content-Type", "")
 
-    if not result.get("success"):
-        raise Exception(str(result.get("errors")))
+        # بعض الاستجابات تكون صورة مباشرة
+        if content_type.startswith("image/"):
+            return content
 
-    image_base64 = result["result"]["image"]
-    return base64.b64decode(image_base64)
+        # وفي حالات أخرى تكون JSON
+        result = json.loads(content.decode("utf-8"))
 
+        if not result.get("success"):
+            raise Exception(str(result.get("errors", result)))
 
-    with urllib.request.urlopen(request, timeout=180) as response:
-        result = json.loads(response.read().decode("utf-8"))
+        image_data = result["result"]["image"]
+        return base64.b64decode(image_data)
 
-    if not result.get("success"):
-        raise Exception(str(result.get("errors", "Cloudflare error")))
-
-    image_base64 = result["result"]["image"]
-    return base64.b64decode(image_base64)
+    except urllib.error.HTTPError as error:
+        details = error.read().decode("utf-8", errors="replace")
+        raise Exception(f"Cloudflare HTTP {error.code}: {details[:1000]}")
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -152,7 +158,25 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if user_text == "🎬 إنشاء الفيديوهات":
         await update.message.reply_text(
-            "🎬 إنشاء الفيديوهات غير مفعّل بعد. سنضيف خدمة الفيديو لاحقاً."
+            "🎬 خدمة إنشاء الفيديوهات سنضيفها في مرحلة قادمة."
+        )
+        return
+
+    if user_text == "🎤 التحدث بالصوت":
+        await update.message.reply_text(
+            "🎤 خدمة الصوت سنضيفها لاحقاً."
+        )
+        return
+
+    if user_text == "🖼️ تحليل الصور":
+        await update.message.reply_text(
+            "🖼️ خدمة تحليل الصور سنضيفها لاحقاً."
+        )
+        return
+
+    if user_text == "📄 ملفات PDF":
+        await update.message.reply_text(
+            "📄 خدمة قراءة ملفات PDF سنضيفها لاحقاً."
         )
         return
 
@@ -162,29 +186,14 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(prompt)
         return
 
-    if user_text == "🎤 التحدث بالصوت":
-        await update.message.reply_text(
-            "🎤 خدمة الصوت سنضيفها في مرحلة قادمة."
-        )
-        return
-
-    if user_text == "🖼️ تحليل الصور":
-        await update.message.reply_text(
-            "🖼️ خدمة تحليل الصور سنضيفها في مرحلة قادمة."
-        )
-        return
-
-    if user_text == "📄 ملفات PDF":
-        await update.message.reply_text(
-            "📄 خدمة قراءة ملفات PDF سنضيفها في مرحلة قادمة."
-        )
-        return
-
-    mode = context.user_data.get("mode", "أجب عن سؤال المستخدم.")
+    mode = context.user_data.get(
+        "mode",
+        "أجب عن سؤال المستخدم."
+    )
 
     if mode == "image":
         waiting = await update.message.reply_text(
-            "🎨 جاري إنشاء صورتك، انتظر قليلاً..."
+            "🎨 جاري إنشاء الصورة، انتظر قليلاً..."
         )
 
         try:
@@ -200,11 +209,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 caption="✨ تم إنشاء صورتك بالذكاء الاصطناعي"
             )
 
-        except Exception as e:
-    logger.exception("Image generation failed")
-    await waiting.edit_text(
-        "خطأ إنشاء الصورة:\n" + str(e)[:1500]
-    )
+        except Exception as error:
+            logger.exception("Image generation failed")
+            await waiting.edit_text(
+                "تعذر إنشاء الصورة.\n\n"
+                f"تفاصيل الخطأ:\n{str(error)[:2500]}"
+            )
+
         return
 
     waiting = await update.message.reply_text(
