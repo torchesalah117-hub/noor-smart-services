@@ -378,6 +378,25 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # AI service modes
+    # Reset old mode when selecting another service
+service_buttons = [
+    "🤖 اسأل الذكاء الاصطناعي",
+    "✍️ كتابة منشور",
+    "🌍 ترجمة",
+    "📝 تلخيص نص",
+    "💡 أفكار إبداعية",
+    "💻 مساعد البرمجة",
+    "🕌 القسم الإسلامي",
+    "🎨 إنشاء الصور",
+    "🪄 تعديل الصور",
+    "📥 تنزيل الفيديوهات والصور",
+    "🌐 البحث الحقيقي في الإنترنت",
+    "📄 ملفات PDF",
+    "🎬 إنشاء الفيديوهات"
+]
+
+if text in service_buttons:
+    context.user_data.clear()
     modes = {
         "🤖 اسأل الذكاء الاصطناعي": "أجب عن سؤال المستخدم بوضوح.",
         "✍️ كتابة منشور": "اكتب منشوراً جميلاً وجذاباً حسب طلب المستخدم.",
