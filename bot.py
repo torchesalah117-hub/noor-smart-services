@@ -200,11 +200,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 caption="✨ تم إنشاء صورتك بالذكاء الاصطناعي"
             )
 
-        except Exception:
-            logger.exception("Image generation failed")
-            await waiting.edit_text(
-                "عذراً، لم أستطع إنشاء الصورة. تحقق من إعدادات Cloudflare وحاول مجدداً."
-            )
+        except Exception as e:
+    logger.exception("Image generation failed")
+    await waiting.edit_text(
+        "خطأ إنشاء الصورة:\n" + str(e)[:1500]
+    )
         return
 
     waiting = await update.message.reply_text(
