@@ -436,7 +436,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if text == "🧠 حل التمارين بالذكاء الاصطناعي":
         context.user_data["mode"] = "education_solve"
         await message.reply_text(
-            "أرسل نص التمرين أو صورته، وسأساعدك في الحل خطوة بخطوة."
+            "أرسل نص التمرين، وسأساعدك في الحل خطوة بخطوة."
         )
         return
 
