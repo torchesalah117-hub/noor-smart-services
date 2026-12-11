@@ -254,6 +254,7 @@ def valid_media_url(url):
         return False
 
 
+
 def download_media(url):
     if not valid_media_url(url):
         raise Exception(
@@ -261,6 +262,11 @@ def download_media(url):
         )
 
     folder = tempfile.mkdtemp(prefix="media_")
+
+    is_youtube = (
+        "youtube.com" in url.lower()
+        or "youtu.be" in url.lower()
+    )
 
     options = {
         "outtmpl": os.path.join(
@@ -271,11 +277,22 @@ def download_media(url):
         "max_filesize": 45 * 1024 * 1024,
         "quiet": True,
         "no_warnings": True,
-        "retries": 2,
-        "fragment_retries": 2,
-        "socket_timeout": 30,
-        "overwrites": True
+        "retries": 3,
+        "fragment_retries": 3,
+        "socket_timeout": 45,
+        "overwrites": True,
+        "extractor_retries": 3,
+        "cachedir": False,
     }
+
+    if is_youtube:
+        options.update({
+            "extractor_args": {
+                "youtube": {
+                    "player_client": ["android_vr", "web"]
+                }
+            }
+        })
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
@@ -296,6 +313,7 @@ def download_media(url):
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise
+
 
 
 async def send_downloaded_files(message, url):
