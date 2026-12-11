@@ -252,53 +252,81 @@ class PDFLinkParser(HTMLParser):
 
 
 def fetch_pdf_bytes(url):
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; NoorSmartBot/1.0)"}
-    )
-    with urllib.request.urlopen(request, timeout=35) as response:
-        data = response.read(16 * 1024 * 1024 + 1)
-        final_url = response.geturl()
-        content_type = response.headers.get("Content-Type", "").lower()
+    """Fetch a PDF from a result page, following DzExams model pages when needed."""
+    headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
+    queue = [(url, 0)]
+    visited = set()
+    max_pages = 28
 
-    if len(data) > 16 * 1024 * 1024:
-        return None
-    if data.startswith(b"%PDF-") or "application/pdf" in content_type:
-        return data if data.startswith(b"%PDF-") else None
-
-    if "text/html" not in content_type and not data.lstrip().startswith(b"<"):
-        return None
-
-    parser = PDFLinkParser()
-    try:
-        parser.feed(data.decode("utf-8", errors="ignore"))
-    except Exception:
-        return None
-
-    candidates = []
-    for href, label in parser.links:
-        absolute = urljoin(final_url, href)
-        hint = (href + " " + label).lower()
-        if ".pdf" in hint or any(word in hint for word in ("تحميل", "download", "pdf", "document")):
-            candidates.append((0 if ".pdf" in hint else 1, absolute))
-
-    for _, candidate in sorted(candidates)[:8]:
-        try:
-            req = urllib.request.Request(
-                candidate,
-                headers={"User-Agent": "Mozilla/5.0 (compatible; NoorSmartBot/1.0)"}
-            )
-            with urllib.request.urlopen(req, timeout=35) as response:
-                pdf = response.read(16 * 1024 * 1024 + 1)
-                ctype = response.headers.get("Content-Type", "").lower()
-            if len(pdf) <= 16 * 1024 * 1024 and pdf.startswith(b"%PDF-"):
-                return pdf
-            if len(pdf) <= 16 * 1024 * 1024 and "application/pdf" in ctype and pdf.startswith(b"%PDF"):
-                return pdf
-        except Exception:
+    while queue and len(visited) < max_pages:
+        current, depth = queue.pop(0)
+        if current in visited:
             continue
-    return None
+        visited.add(current)
 
+        try:
+            request = urllib.request.Request(current, headers=headers)
+            with urllib.request.urlopen(request, timeout=25) as response:
+                data = response.read(16 * 1024 * 1024 + 1)
+                final_url = response.geturl()
+                content_type = response.headers.get("Content-Type", "").lower()
+
+            if len(data) > 16 * 1024 * 1024:
+                continue
+            if data.startswith(b"%PDF-"):
+                return data
+            if "application/pdf" in content_type:
+                if data.startswith(b"%PDF"):
+                    return data
+                continue
+            if "html" not in content_type and not data.lstrip().startswith((b"<", b"<!")):
+                continue
+
+            html = data.decode("utf-8", errors="ignore")
+            parser = PDFLinkParser()
+            parser.feed(html)
+
+            direct = []
+            internal = []
+            base_host = (urlparse(final_url).hostname or "").lower()
+
+            for href, label in parser.links:
+                absolute = urljoin(final_url, href).split("#", 1)[0]
+                parsed = urlparse(absolute)
+                host = (parsed.hostname or "").lower()
+                hint = (href + " " + label).lower()
+
+                if parsed.scheme not in ("http", "https"):
+                    continue
+                if host == base_host or host.endswith(".dzexams.com") or base_host.endswith(".dzexams.com") and host.endswith("dzexams.com"):
+                    if ".pdf" in hint or ".pdf" in parsed.path.lower() or any(word in hint for word in ("تحميل", "download", "pdf", "document", "تنزيل")):
+                        direct.append(absolute)
+                    elif depth < 2 and absolute not in visited and absolute != final_url:
+                        # DzExams lists each exam as a model page; its link text is often only "النموذج 1".
+                        if any(word in (label + " " + href).lower() for word in ("نموذج", "اختبار", "فرض", "exam", "test", "document", "pdf")) or depth == 0:
+                            internal.append(absolute)
+
+            for candidate in direct[:12]:
+                try:
+                    req = urllib.request.Request(candidate, headers=headers)
+                    with urllib.request.urlopen(req, timeout=25) as response:
+                        pdf = response.read(16 * 1024 * 1024 + 1)
+                        ctype = response.headers.get("Content-Type", "").lower()
+                    if len(pdf) <= 16 * 1024 * 1024 and (pdf.startswith(b"%PDF-") or "application/pdf" in ctype and pdf.startswith(b"%PDF")):
+                        return pdf
+                except Exception:
+                    continue
+
+            # Follow the first model pages, not every navigation/footer link.
+            for link in internal[:18]:
+                if link not in visited:
+                    queue.append((link, depth + 1))
+
+        except Exception:
+            logging.debug("Could not inspect education page %s", current, exc_info=True)
+            continue
+
+    return None
 
 def search_education_pdfs(query, max_files=3):
     searches = [
