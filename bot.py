@@ -11,7 +11,8 @@ import urllib.request
 
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
+from html.parser import HTMLParser
 
 from groq import Groq
 from ddgs import DDGS
@@ -222,6 +223,113 @@ def web_search(query):
     return output[:12000]
 
 
+# =============== EDUCATION PDF SEARCH ===============
+
+class PDFLinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self._href = None
+        self._text = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            attrs = dict(attrs)
+            href = attrs.get("href")
+            if href:
+                self._href = href
+                self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._href is not None:
+            self.links.append((self._href, " ".join(self._text).strip()))
+            self._href = None
+            self._text = []
+
+
+def fetch_pdf_bytes(url):
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; NoorSmartBot/1.0)"}
+    )
+    with urllib.request.urlopen(request, timeout=35) as response:
+        data = response.read(16 * 1024 * 1024 + 1)
+        final_url = response.geturl()
+        content_type = response.headers.get("Content-Type", "").lower()
+
+    if len(data) > 16 * 1024 * 1024:
+        return None
+    if data.startswith(b"%PDF-") or "application/pdf" in content_type:
+        return data if data.startswith(b"%PDF-") else None
+
+    if "text/html" not in content_type and not data.lstrip().startswith(b"<"):
+        return None
+
+    parser = PDFLinkParser()
+    try:
+        parser.feed(data.decode("utf-8", errors="ignore"))
+    except Exception:
+        return None
+
+    candidates = []
+    for href, label in parser.links:
+        absolute = urljoin(final_url, href)
+        hint = (href + " " + label).lower()
+        if ".pdf" in hint or any(word in hint for word in ("تحميل", "download", "pdf", "document")):
+            candidates.append((0 if ".pdf" in hint else 1, absolute))
+
+    for _, candidate in sorted(candidates)[:8]:
+        try:
+            req = urllib.request.Request(
+                candidate,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; NoorSmartBot/1.0)"}
+            )
+            with urllib.request.urlopen(req, timeout=35) as response:
+                pdf = response.read(16 * 1024 * 1024 + 1)
+                ctype = response.headers.get("Content-Type", "").lower()
+            if len(pdf) <= 16 * 1024 * 1024 and pdf.startswith(b"%PDF-"):
+                return pdf
+            if len(pdf) <= 16 * 1024 * 1024 and "application/pdf" in ctype and pdf.startswith(b"%PDF"):
+                return pdf
+        except Exception:
+            continue
+    return None
+
+
+def search_education_pdfs(query, max_files=3):
+    searches = [
+        f"site:dzexams.com {query} filetype:pdf",
+        f"site:dzexams.com {query} تحميل PDF"
+    ]
+    found = []
+    seen = set()
+    for search_query in searches:
+        try:
+            results = DDGS().text(search_query, max_results=8)
+        except Exception:
+            continue
+
+        for item in results or []:
+            url = item.get("href", "")
+            title = item.get("title", "امتحان أو اختبار")
+            if not url or url in seen:
+                continue
+            seen.add(url)
+            try:
+                data = fetch_pdf_bytes(url)
+                if data:
+                    found.append((title[:150], data))
+                    if len(found) >= max_files:
+                        return found
+            except Exception:
+                logging.exception("PDF retrieval failed for %s", url)
+    return found
+
+
 # =============== PDF ===============
 
 def read_pdf(pdf_bytes):
@@ -425,12 +533,75 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if text in ("📚 الفروض والاختبارات", "🎓 شهادة التعليم المتوسط BEM", "🎓 شهادة البكالوريا BAC"):
-        context.user_data["mode"] = "education_search"
         context.user_data["education_type"] = text
+        if text == "📚 الفروض والاختبارات":
+            context.user_data["mode"] = "education_level"
+            keyboard = ReplyKeyboardMarkup(
+                [
+                    ["🏫 ابتدائي", "📘 متوسط"],
+                    ["📗 ثانوي"],
+                    ["🔙 القائمة الرئيسية"]
+                ],
+                resize_keyboard=True
+            )
+            await message.reply_text(
+                "🎓 اختر الطور الدراسي:",
+                reply_markup=keyboard
+            )
+        else:
+            context.user_data["mode"] = "education_subject"
+            level = "الرابعة متوسط (BEM)" if "BEM" in text else "الثالثة ثانوي (BAC)"
+            context.user_data["education_level"] = level
+            await message.reply_text(
+                f"📚 اخترت {level}.\\nاكتب المادة والسنة أو الفصل المطلوب."
+            )
+        return
+
+    if context.user_data.get("mode") == "education_level":
+        levels = {
+            "🏫 ابتدائي": "ابتدائي",
+            "📘 متوسط": "متوسط",
+            "📗 ثانوي": "ثانوي"
+        }
+        if text in levels:
+            context.user_data["education_level"] = levels[text]
+            context.user_data["mode"] = "education_subject"
+            await message.reply_text(
+                f"✅ الطور: {levels[text]}\\n"
+                "اكتب المادة والسنة الدراسية والفصل (مثال: رياضيات السنة الرابعة متوسط الفصل الثاني)."
+            )
+        else:
+            await message.reply_text("اختر طوراً من الأزرار.")
+        return
+
+    if context.user_data.get("mode") == "education_subject":
+        level = context.user_data.get("education_level", "")
+        category = context.user_data.get("education_type", "الفروض والاختبارات")
+        query = f"{category} {level} {text}"
         await message.reply_text(
-            "اكتب المادة والسنة الدراسية أو الموضوع الذي تبحث عنه.\\n"
-            "سأبحث لك عن مواضيع وموارد تعليمية، مع إعطاء الأولوية لموقع DzExams."
+            "🔎 جاري البحث عن ملفات PDF...\\n"
+            "سأرسل الملفات هنا مباشرة إذا توفرت."
         )
+        try:
+            files = await asyncio.to_thread(search_education_pdfs, query, 3)
+            if not files:
+                await message.reply_text(
+                    "لم أعثر حالياً على ملف PDF مباشر مناسب لهذا الطلب.\\n"
+                    "جرّب تغيير المادة أو السنة أو الفصل."
+                )
+            else:
+                for title, pdf_data in files:
+                    await message.reply_document(
+                        document=BytesIO(pdf_data),
+                        filename=(title[:70] + ".pdf"),
+                        caption=f"📚 {title}\\n📥 ملف PDF مباشر"
+                    )
+        except Exception as error:
+            logging.exception("Education PDF search failed")
+            await message.reply_text(
+                f"تعذر جلب ملفات PDF حالياً: {str(error)[:250]}"
+            )
+        context.user_data.clear()
         return
 
     if text == "🧠 حل التمارين بالذكاء الاصطناعي":
