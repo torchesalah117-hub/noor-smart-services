@@ -8,7 +8,6 @@ import uuid
 import shutil
 import tempfile
 import urllib.request
-import urllib.error
 
 from io import BytesIO
 from pathlib import Path
@@ -29,7 +28,7 @@ from telegram.ext import (
     filters
 )
 
-# ---------------- SETTINGS ----------------
+# =============== SETTINGS ===============
 
 logging.basicConfig(
     level=logging.INFO,
@@ -57,11 +56,45 @@ MENU = [
     ["🎬 إنشاء الفيديوهات"]
 ]
 
-# ---------------- AI ----------------
+AI_MODES = {
+    "🤖 اسأل الذكاء الاصطناعي":
+        "أجب عن سؤال المستخدم بوضوح وبطريقة مفيدة.",
 
-def ask_ai(prompt, system="أنت مساعد ذكي ومفيد. أجب باللغة التي يستعملها المستخدم."):
+    "✍️ كتابة منشور":
+        "اكتب منشوراً جميلاً وجذاباً حسب طلب المستخدم.",
+
+    "🌍 ترجمة":
+        "ترجم النص بدقة مع الحفاظ على المعنى.",
+
+    "📝 تلخيص نص":
+        "لخص النص مع الاحتفاظ بأهم المعلومات.",
+
+    "💡 أفكار إبداعية":
+        "اقترح أفكاراً إبداعية وعملية.",
+
+    "💻 مساعد البرمجة":
+        "أنت مساعد برمجة. اشرح الحل وأعط أمثلة عند الحاجة.",
+
+    "🕌 القسم الإسلامي":
+        "أجب بأدب وبالاستناد إلى القرآن والسنة الصحيحة، "
+        "ولا تنسب حديثاً للنبي دون التأكد من صحته."
+}
+
+SERVICE_BUTTONS = set(AI_MODES) | {
+    "🎨 إنشاء الصور",
+    "🪄 تعديل الصور",
+    "📥 تنزيل الفيديوهات والصور",
+    "🌐 البحث الحقيقي في الإنترنت",
+    "📄 ملفات PDF",
+    "🎬 إنشاء الفيديوهات"
+}
+
+
+# =============== AI ===============
+
+def ask_ai(prompt, system="أنت مساعد ذكي ومفيد. أجب بلغة المستخدم."):
     if not client:
-        return "مفتاح الذكاء الاصطناعي غير موجود."
+        return "مفتاح Groq غير موجود."
 
     response = client.chat.completions.create(
         model=MODEL,
@@ -75,7 +108,7 @@ def ask_ai(prompt, system="أنت مساعد ذكي ومفيد. أجب بالل�
     return response.choices[0].message.content
 
 
-# ---------------- CLOUDFLARE IMAGE GENERATION ----------------
+# =============== CLOUDFLARE ===============
 
 def cloudflare_request(model, body, content_type="application/json"):
     if not CF_TOKEN or not CF_ACCOUNT:
@@ -101,10 +134,12 @@ def cloudflare_request(model, body, content_type="application/json"):
 
     try:
         result = json.loads(data)
+
         if not result.get("success", True):
             raise Exception(str(result.get("errors", "Cloudflare error")))
 
         image_data = result.get("result", {}).get("image")
+
         if image_data:
             return base64.b64decode(image_data)
 
@@ -113,6 +148,8 @@ def cloudflare_request(model, body, content_type="application/json"):
     except json.JSONDecodeError:
         return data
 
+
+# =============== CREATE IMAGE ===============
 
 def generate_image(prompt):
     body = json.dumps({
@@ -126,7 +163,7 @@ def generate_image(prompt):
     )
 
 
-# ---------------- IMAGE EDITING ----------------
+# =============== EDIT IMAGE ===============
 
 def edit_image(image_bytes, prompt):
     image = Image.open(BytesIO(image_bytes)).convert("RGB")
@@ -158,7 +195,7 @@ def edit_image(image_bytes, prompt):
     )
 
 
-# ---------------- REAL WEB SEARCH ----------------
+# =============== WEB SEARCH ===============
 
 def web_search(query):
     results = DDGS().text(query, max_results=5)
@@ -178,7 +215,7 @@ def web_search(query):
     return output[:12000]
 
 
-# ---------------- PDF ----------------
+# =============== PDF ===============
 
 def read_pdf(pdf_bytes):
     reader = PdfReader(BytesIO(pdf_bytes))
@@ -188,12 +225,12 @@ def read_pdf(pdf_bytes):
         text += page.extract_text() or ""
 
     if not text.strip():
-        return "لم أستطع استخراج النص. ربما الملف عبارة عن صور ممسوحة ضوئياً."
+        return ""
 
     return text[:18000]
 
 
-# ---------------- VIDEO AND IMAGE DOWNLOAD ----------------
+# =============== DOWNLOAD MEDIA ===============
 
 ALLOWED_SITES = (
     "youtube.com",
@@ -204,9 +241,11 @@ ALLOWED_SITES = (
     "fb.watch"
 )
 
+
 def valid_media_url(url):
     try:
         host = (urlparse(url).hostname or "").lower()
+
         return any(
             host == site or host.endswith("." + site)
             for site in ALLOWED_SITES
@@ -217,12 +256,16 @@ def valid_media_url(url):
 
 def download_media(url):
     if not valid_media_url(url):
-        raise Exception("الرابط غير مدعوم. أرسل رابطاً من المنصات الأربعة.")
+        raise Exception(
+            "الرابط غير مدعوم. أرسل رابطاً من المنصات الأربعة."
+        )
 
     folder = tempfile.mkdtemp(prefix="media_")
 
     options = {
-        "outtmpl": os.path.join(folder, "%(title).60s_%(id)s.%(ext)s"),
+        "outtmpl": os.path.join(
+            folder, "%(title).60s_%(id)s.%(ext)s"
+        ),
         "format": "best[filesize<45M]/best",
         "noplaylist": True,
         "max_filesize": 45 * 1024 * 1024,
@@ -246,7 +289,7 @@ def download_media(url):
         ]
 
         if not files:
-            raise Exception("لم أتمكن من تنزيل هذا المحتوى.")
+            raise Exception("لم يتم العثور على ملف قابل للتنزيل.")
 
         return folder, files[:5]
 
@@ -261,7 +304,9 @@ async def send_downloaded_files(message, url):
     folder = None
 
     try:
-        folder, files = await asyncio.to_thread(download_media, url)
+        folder, files = await asyncio.to_thread(
+            download_media, url
+        )
 
         for path in files:
             ext = Path(path).suffix.lower()
@@ -269,10 +314,13 @@ async def send_downloaded_files(message, url):
             with open(path, "rb") as file:
                 if ext in (".jpg", ".jpeg", ".png", ".webp"):
                     await message.reply_photo(photo=file)
+
                 elif ext == ".mp4":
                     await message.reply_video(video=file)
+
                 elif ext == ".gif":
                     await message.reply_animation(animation=file)
+
                 else:
                     await message.reply_document(document=file)
 
@@ -280,10 +328,11 @@ async def send_downloaded_files(message, url):
 
     except Exception as error:
         logging.exception("Download error")
+
         await message.reply_text(
             "❌ لم أتمكن من تنزيل هذا الرابط.\n"
             "قد يكون المحتوى خاصاً أو محمياً أو غير مدعوم.\n\n"
-            f"التفاصيل: {str(error)[:500]}"
+            f"التفاصيل: {str(error)[:400]}"
         )
 
     finally:
@@ -291,7 +340,7 @@ async def send_downloaded_files(message, url):
             shutil.rmtree(folder, ignore_errors=True)
 
 
-# ---------------- START ----------------
+# =============== START ===============
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
@@ -308,7 +357,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# ---------------- TEXT HANDLER ----------------
+# =============== TEXT HANDLER ===============
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.message
@@ -317,18 +366,27 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not text:
         return
 
+    # Reset previous service when selecting a new menu button
+    if text in SERVICE_BUTTONS:
+        context.user_data.clear()
+
     # Image generation
     if context.user_data.get("mode") == "image":
         await message.reply_text("🎨 جاري إنشاء الصورة...")
+
         try:
             image = await asyncio.to_thread(generate_image, text)
             await message.reply_photo(photo=BytesIO(image))
+
         except Exception as error:
-            await message.reply_text(f"تعذر إنشاء الصورة: {str(error)[:500]}")
+            await message.reply_text(
+                f"تعذر إنشاء الصورة: {str(error)[:400]}"
+            )
+
         context.user_data.clear()
         return
 
-    # Image editing prompt
+    # Image editing
     if context.user_data.get("mode") == "edit_prompt":
         image = context.user_data.get("edit_image")
 
@@ -339,123 +397,121 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("🪄 جاري تعديل الصورة...")
 
         try:
-            result = await asyncio.to_thread(edit_image, image, text)
+            result = await asyncio.to_thread(
+                edit_image, image, text
+            )
             await message.reply_photo(photo=BytesIO(result))
+
         except Exception as error:
-            await message.reply_text(f"تعذر تعديل الصورة: {str(error)[:500]}")
+            await message.reply_text(
+                f"تعذر تعديل الصورة: {str(error)[:400]}"
+            )
 
         context.user_data.clear()
         return
 
-    # Downloader
+    # Media download
     if context.user_data.get("mode") == "download":
         await send_downloaded_files(message, text)
         return
 
-    # Real search
+    # Web search
     if context.user_data.get("mode") == "search":
         await message.reply_text("🔎 أبحث في الإنترنت...")
+
         try:
             result = await asyncio.to_thread(web_search, text)
-            await message.reply_text(result, disable_web_page_preview=True)
+            await message.reply_text(
+                result,
+                disable_web_page_preview=True
+            )
+
         except Exception as error:
-            await message.reply_text(f"تعذر البحث: {str(error)[:400]}")
+            await message.reply_text(
+                f"تعذر البحث: {str(error)[:400]}"
+            )
+
         context.user_data.clear()
         return
 
     # PDF question
     if context.user_data.get("mode") == "pdf":
         pdf_text = context.user_data.get("pdf_text", "")
+
         await message.reply_text("📄 جاري قراءة الملف والإجابة...")
+
         try:
             answer = await asyncio.to_thread(
                 ask_ai,
-                f"اعتمد على محتوى الملف التالي للإجابة عن السؤال:\n\n{pdf_text}\n\nالسؤال: {text}"
+                f"اعتمد على محتوى الملف التالي للإجابة:\n\n"
+                f"{pdf_text}\n\nالسؤال: {text}"
             )
+
             await message.reply_text(answer[:4000])
+
         except Exception as error:
-            await message.reply_text(f"حدث خطأ: {str(error)[:400]}")
+            await message.reply_text(
+                f"حدث خطأ: {str(error)[:400]}"
+            )
+
         return
 
-    # AI service modes
-    # Reset old mode when selecting another service
-service_buttons = [
-    "🤖 اسأل الذكاء الاصطناعي",
-    "✍️ كتابة منشور",
-    "🌍 ترجمة",
-    "📝 تلخيص نص",
-    "💡 أفكار إبداعية",
-    "💻 مساعد البرمجة",
-    "🕌 القسم الإسلامي",
-    "🎨 إنشاء الصور",
-    "🪄 تعديل الصور",
-    "📥 تنزيل الفيديوهات والصور",
-    "🌐 البحث الحقيقي في الإنترنت",
-    "📄 ملفات PDF",
-    "🎬 إنشاء الفيديوهات"
-]
-
-if text in service_buttons:
-    context.user_data.clear()
-    modes = {
-        "🤖 اسأل الذكاء الاصطناعي": "أجب عن سؤال المستخدم بوضوح.",
-        "✍️ كتابة منشور": "اكتب منشوراً جميلاً وجذاباً حسب طلب المستخدم.",
-        "🌍 ترجمة": "ترجم النص ترجمة دقيقة مع الحفاظ على المعنى.",
-        "📝 تلخيص نص": "لخص النص مع الاحتفاظ بأهم المعلومات.",
-        "💡 أفكار إبداعية": "اقترح أفكاراً إبداعية وعملية.",
-        "💻 مساعد البرمجة": "أنت مساعد برمجة. اشرح الحل وأعط أمثلة عند الحاجة.",
-        "🕌 القسم الإسلامي": "أجب بأدب وبالاستناد إلى القرآن والسنة الصحيحة، ونبّه عند عدم التأكد من صحة رواية."
-    }
-
-    if text in modes:
-        context.user_data.clear()
+    # AI service selection
+    if text in AI_MODES:
         context.user_data["mode"] = "ai"
-        context.user_data["system"] = modes[text]
+        context.user_data["system"] = AI_MODES[text]
 
         await message.reply_text("اكتب طلبك الآن ✍️")
         return
 
+    # Image generation selection
     if text == "🎨 إنشاء الصور":
-        context.user_data.clear()
         context.user_data["mode"] = "image"
-        await message.reply_text("اكتب وصف الصورة التي تريد إنشاءها 🎨")
+        await message.reply_text(
+            "اكتب وصف الصورة التي تريد إنشاءها 🎨"
+        )
         return
 
+    # Image editing selection
     if text == "🪄 تعديل الصور":
-        context.user_data.clear()
         context.user_data["mode"] = "edit_wait_image"
+
         await message.reply_text(
-            "أرسل الصورة التي تريد تعديلها، ثم اكتب لي التغييرات التي تريدها."
+            "أرسل الصورة التي تريد تعديلها، "
+            "ثم اكتب لي التغييرات التي تريدها."
         )
         return
 
+    # Download selection
     if text == "📥 تنزيل الفيديوهات والصور":
-        context.user_data.clear()
         context.user_data["mode"] = "download"
+
         await message.reply_text(
-            "أرسل رابط الفيديو أو الصورة من:\n"
-            "YouTube أو TikTok أو Instagram أو Facebook."
+            "📥 أرسل رابط الفيديو أو الصورة من:\n\n"
+            "YouTube\nTikTok\nInstagram\nFacebook"
         )
         return
 
+    # Search selection
     if text == "🌐 البحث الحقيقي في الإنترنت":
-        context.user_data.clear()
         context.user_data["mode"] = "search"
         await message.reply_text("اكتب ما تريد البحث عنه 🔎")
         return
 
+    # PDF selection
     if text == "📄 ملفات PDF":
-        context.user_data.clear()
         context.user_data["mode"] = "pdf_upload"
-        await message.reply_text("أرسل ملف PDF، ثم اكتب سؤالك عنه.")
+        await message.reply_text("أرسل ملف PDF ثم اكتب سؤالك عنه.")
         return
 
+    # Video generation
     if text == "🎬 إنشاء الفيديوهات":
         await message.reply_text(
             "🎬 إنشاء الفيديوهات غير متاح حالياً في النسخة المجانية."
         )
         return
 
+    # AI conversation
     if context.user_data.get("mode") == "ai":
         system = context.user_data.get(
             "system",
@@ -463,19 +519,26 @@ if text in service_buttons:
         )
 
         await message.reply_text("⏳ جاري التفكير...")
+
         try:
-            answer = await asyncio.to_thread(ask_ai, text, system)
+            answer = await asyncio.to_thread(
+                ask_ai, text, system
+            )
             await message.reply_text(answer[:4000])
+
         except Exception as error:
-            await message.reply_text(f"حدث خطأ: {str(error)[:400]}")
+            await message.reply_text(
+                f"حدث خطأ: {str(error)[:400]}"
+            )
+
         return
 
     await message.reply_text(
-        "اختر خدمة من القائمة أولاً، أو أرسل /start لعرض القائمة."
+        "اختر خدمة من القائمة أولاً، أو أرسل /start."
     )
 
 
-# ---------------- PHOTO HANDLER ----------------
+# =============== PHOTO HANDLER ===============
 
 async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get("mode") != "edit_wait_image":
@@ -493,7 +556,9 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     image_bytes = buffer.getvalue()
 
     if len(image_bytes) > 10 * 1024 * 1024:
-        await update.message.reply_text("حجم الصورة كبير. أرسل صورة أصغر.")
+        await update.message.reply_text(
+            "حجم الصورة كبير. أرسل صورة أصغر."
+        )
         return
 
     context.user_data["edit_image"] = image_bytes
@@ -504,7 +569,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# ---------------- DOCUMENT HANDLER ----------------
+# =============== DOCUMENT HANDLER ===============
 
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     document = update.message.document
@@ -514,7 +579,11 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     filename = (document.file_name or "").lower()
 
-    if filename.endswith(".pdf") and context.user_data.get("mode") == "pdf_upload":
+    # PDF upload
+    if (
+        filename.endswith(".pdf")
+        and context.user_data.get("mode") == "pdf_upload"
+    ):
         if document.file_size and document.file_size > 15 * 1024 * 1024:
             await update.message.reply_text("حجم ملف PDF كبير جداً.")
             return
@@ -526,10 +595,14 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
             buffer = BytesIO()
             await telegram_file.download_to_memory(out=buffer)
 
-            pdf_text = await asyncio.to_thread(read_pdf, buffer.getvalue())
+            pdf_text = await asyncio.to_thread(
+                read_pdf, buffer.getvalue()
+            )
 
-            if pdf_text.startswith("لم أستطع"):
-                await update.message.reply_text(pdf_text)
+            if not pdf_text:
+                await update.message.reply_text(
+                    "لم أستطع استخراج النص. ربما الملف ممسوح ضوئياً كصور."
+                )
                 return
 
             context.user_data["pdf_text"] = pdf_text
@@ -546,13 +619,14 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         return
 
+    # Image upload for editing
     if (
         context.user_data.get("mode") == "edit_wait_image"
         and document.mime_type
         and document.mime_type.startswith("image/")
     ):
         if document.file_size and document.file_size > 10 * 1024 * 1024:
-            await update.message.reply_text("حجم الصورة كبير. أرسل صورة أصغر.")
+            await update.message.reply_text("حجم الصورة كبير.")
             return
 
         try:
@@ -577,7 +651,7 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("هذا الملف غير مدعوم.")
 
 
-# ---------------- HELP ----------------
+# =============== HELP ===============
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
@@ -585,7 +659,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# ---------------- MAIN ----------------
+# =============== MAIN ===============
 
 def main():
     if not TELEGRAM_TOKEN:
@@ -605,7 +679,10 @@ def main():
     )
 
     app.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message)
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            handle_message
+        )
     )
 
     logging.info("Bot is running...")
