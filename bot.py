@@ -576,7 +576,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if text == "🎓 التعليم والدراسة":
         context.user_data.clear()
         await message.reply_text(
-            "🎓 منصة التعليم والدراسة\\n\\n"
+            "🎓 منصة التعليم والدراسة\n\n"
             "اختر الخدمة التي تحتاجها:",
             reply_markup=education_keyboard([
                 ["🧠 حل التمارين بالذكاء الاصطناعي"],
@@ -607,7 +607,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rows = [[name] for name, code in EDU_LEVELS[text]]
         rows.append(["⬅️ رجوع"])
         await message.reply_text(
-            f"{text}\\n\\nاختر السنة الدراسية:",
+            f"{text}\n\nاختر السنة الدراسية:",
             reply_markup=education_keyboard(rows)
         )
         return
@@ -640,7 +640,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rows = [[name] for name, code in EDU_SUBJECTS[group]]
         rows.append(["⬅️ رجوع"])
         await message.reply_text(
-            f"📚 السنة: {text}\\n\\nاختر المادة:",
+            f"📚 السنة: {text}\n\nاختر المادة:",
             reply_markup=education_keyboard(rows)
         )
         return
@@ -666,7 +666,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["edu_subject_code"] = subject_choices[text]
         context.user_data["edu_step"] = "term"
         await message.reply_text(
-            f"📘 المادة: {text}\\n\\nاختر الفصل الدراسي:",
+            f"📘 المادة: {text}\n\nاختر الفصل الدراسي:",
             reply_markup=education_keyboard([
                 ["الفصل الأول"],
                 ["الفصل الثاني"],
@@ -701,8 +701,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["edu_step"] = "resource"
         await message.reply_text(
             f"📚 {context.user_data.get('edu_grade')} - "
-            f"{context.user_data.get('edu_subject')}\\n"
-            f"🗓️ {text}\\n\\nاختر نوع المحتوى:",
+            f"{context.user_data.get('edu_subject')}\n"
+            f"🗓️ {text}\n\nاختر نوع المحتوى:",
             reply_markup=education_keyboard([
                 ["📖 دروس وتمارين"],
                 ["📝 فروض"],
@@ -756,11 +756,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             grade_code, subject_code, term_code, resource_code
         )
         await message.reply_text(
-            "✅ وجدت القسم المطلوب على DzExams\\n\\n"
-            f"🏫 السنة: {context.user_data.get('edu_grade')}\\n"
-            f"📘 المادة: {context.user_data.get('edu_subject')}\\n"
-            f"🗓️ الفصل: {context.user_data.get('edu_term')}\\n"
-            f"📂 المحتوى: {text}\\n\\n"
+            "✅ وجدت القسم المطلوب على DzExams\n\n"
+            f"🏫 السنة: {context.user_data.get('edu_grade')}\n"
+            f"📘 المادة: {context.user_data.get('edu_subject')}\n"
+            f"🗓️ الفصل: {context.user_data.get('edu_term')}\n"
+            f"📂 المحتوى: {text}\n\n"
             "اضغط الرابط لعرض الملفات المتاحة وتحميلها من الموقع:",
             disable_web_page_preview=True
         )
