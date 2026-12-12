@@ -1064,11 +1064,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             links = await asyncio.to_thread(fetch_education_links, url, 20)
             header = (
-                f"📚 {context.user_data.get('edu_grade')} - {context.user_data.get('edu_subject')}\\n"
-                f"🗓️ {context.user_data.get('edu_term')} | {text}\\n\\n"
-                "🔗 روابط المواضيع المتاحة من DzExams:\\n\\n"
+                f"📚 {context.user_data.get('edu_grade')} - {context.user_data.get('edu_subject')}\n"
+                f"🗓️ {context.user_data.get('edu_term')} | {text}\n\n"
+                "🔗 روابط المواضيع المتاحة من DzExams:\n\n"
             )
-            body = "\\n\\n".join(f"{i}. {link}" for i, link in enumerate(links, 1))
+            body = "\n\n".join(f"{i}. {link}" for i, link in enumerate(links, 1))
             await message.reply_text(header + body, disable_web_page_preview=True)
             await message.reply_text(
                 "تقدر تختار مادة أو فصلاً آخر من المكتبة التعليمية.",
