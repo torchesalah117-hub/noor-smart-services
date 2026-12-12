@@ -621,7 +621,7 @@ def fetch_education_pdf(category_url):
         for link in links:
             parsed = urlparse(link)
             path = parsed.path.rstrip("/")
-            if path == category_path or path.startswith(category_path + "/"):
+            if path == category_path:
                 continue
             if path in ("/", "/ar", "/ar/bem", "/ar/bac"):
                 continue
