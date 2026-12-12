@@ -488,7 +488,7 @@ def _is_allowed_education_url(url):
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     return parsed.scheme == "https" and (
-        host in EDUCATION_ALLOWED_HOSTS
+        host in EDUCATION_ALLOWED_HOSTS or host.endswith(".dzexams.com")
     )
 
 
@@ -501,7 +501,7 @@ def _page_links(url, html_bytes):
         parsed = urlparse(candidate)
         if parsed.scheme not in ("http", "https"):
             continue
-        if parsed.hostname and parsed.hostname.lower() in EDUCATION_ALLOWED_HOSTS:
+        if _is_allowed_education_url(candidate):
             if candidate not in found:
                 found.append(candidate)
     return found
@@ -573,29 +573,34 @@ def fetch_education_pdf(category_url):
             if path:
                 return temp_dir, path
 
-        # Visit a small number of resource detail pages, not the whole site.
+        # Follow only item pages belonging to the selected category.
+        # Site navigation links appear first in the HTML and must not consume the limit.
         category_path = urlparse(page_url).path.rstrip("/")
         detail_pages = []
         for link in links:
             parsed = urlparse(link)
             path = parsed.path.rstrip("/")
-            if path == category_path:
+            if not path.startswith(category_path + "/"):
                 continue
-            if path in ("/", "/ar", "/ar/bem", "/ar/bac"):
+            if path.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif")):
                 continue
-            if link not in detail_pages and not path.lower().endswith((".jpg", ".png", ".webp")):
+            if link not in detail_pages:
                 detail_pages.append(link)
 
-        for detail_url in detail_pages[:12]:
+        for detail_url in detail_pages[:40]:
             try:
                 detail_final, detail_data, detail_type = _fetch_page(detail_url)
+                if "pdf" in detail_type and detail_data.startswith(b"%PDF-"):
+                    direct = Path(temp_dir) / "resource.pdf"
+                    direct.write_bytes(detail_data)
+                    return temp_dir, direct
                 pdfs, _ = _pdf_candidates(detail_final, detail_data)
-                for pdf_url in pdfs[:5]:
+                for pdf_url in pdfs[:8]:
                     path = _download_pdf(pdf_url, temp_dir)
                     if path:
                         return temp_dir, path
             except Exception:
-                logging.info("Skipping unavailable DzExams detail page: %s", detail_url)
+                logging.exception("Skipping unavailable DzExams detail page: %s", detail_url)
 
         shutil.rmtree(temp_dir, ignore_errors=True)
         return None, None
