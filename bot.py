@@ -1300,3 +1300,24 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
         return
+
+# =============== BOT ENTRY POINT ===============
+
+def main():
+    if not TELEGRAM_TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is missing.")
+
+    application = Application.builder().token(TELEGRAM_TOKEN).build()
+
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("stats", stats_command))
+    application.add_handler(MessageHandler(filters.PHOTO, handle_photo))
+    application.add_handler(MessageHandler(filters.Document.ALL, handle_document))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+
+    logging.info("Telegram bot is starting; polling for updates.")
+    application.run_polling(drop_pending_updates=False)
+
+
+if __name__ == "__main__":
+    main()
