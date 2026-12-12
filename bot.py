@@ -297,7 +297,6 @@ async def send_downloaded_files(message, url):
     await message.reply_text("⏳ جاري محاولة تنزيل المحتوى...")
 
     folder = None
-
     try:
         folder, files = await asyncio.to_thread(
             download_media, url
@@ -597,7 +596,6 @@ def fetch_education_pdf(category_url):
             direct = Path(temp_dir) / "resource.pdf"
             direct.write_bytes(page_data)
             return temp_dir, direct
-
         direct_candidates, links = _pdf_candidates(page_url, page_data)
         logging.info(
             "DzExams category scan: url=%s links=%d direct_pdfs=%d",
@@ -622,10 +620,14 @@ def fetch_education_pdf(category_url):
                 continue
             if not _is_allowed_education_url(link):
                 continue
+            # DzExams stores individual exam/model pages under /ar/sujets/<id>.
+            # These pages are not nested under the selected subject/category URL.
             if not (
                 path.startswith(parsed_category.path.rstrip("/") + "/")
                 or path.startswith(subject_prefix + "/")
-                or any(token in low_path for token in ("/exam/", "/sujet/", "/document/", "/model/"))
+                or "/ar/sujets/" in low_path
+                or "/ar/sujet/" in low_path
+                or any(token in low_path for token in ("/exam/", "/document/", "/model/"))
             ):
                 continue
             if low_path.endswith((".jpg", ".jpeg", ".png", ".webp", ".gif", ".css", ".js")):
@@ -896,8 +898,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if text == "🎓 مواضيع وحلول البكالوريا":
         await message.reply_text(
-            "🎓 مواضيع شهادة البكالوريا مع التصحيح النموذجي لجميع المواد:",
-            disable_web_page_preview=True
+            "🎓 مواضيع شهادة البكالوريا مع التصحيح النموذجي لجميع المواد:",            disable_web_page_preview=True
         )
         await message.reply_text(
             f"{DZEXAMS_BASE}/bac",
@@ -1297,50 +1298,3 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
         return
-
-    await update.message.reply_text(
-        "هذا الملف غير مدعوم. أرسل صورة إذا كنت تريد تعديلها."
-    )
-
-
-# =============== HELP ===============
-
-async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "أرسل /start لعرض الخدمات واختيار الخدمة التي تريدها."
-    )
-
-
-# =============== MAIN ===============
-
-def main():
-    if not TELEGRAM_TOKEN:
-        raise RuntimeError("TELEGRAM_BOT_TOKEN غير موجود.")
-
-    app = Application.builder().token(TELEGRAM_TOKEN).build()
-
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("help", help_command))
-    app.add_handler(CommandHandler("stats", stats_command))
-
-    app.add_handler(
-        MessageHandler(filters.PHOTO, handle_photo)
-    )
-
-    app.add_handler(
-        MessageHandler(filters.Document.ALL, handle_document)
-    )
-
-    app.add_handler(
-        MessageHandler(
-            filters.TEXT & ~filters.COMMAND,
-            handle_message
-        )
-    )
-
-    logging.info("Bot is running...")
-    app.run_polling()
-
-
-if __name__ == "__main__":
-    main()
