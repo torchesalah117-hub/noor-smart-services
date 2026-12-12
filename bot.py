@@ -587,12 +587,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["education_grade"] = text
         context.user_data["education_step"] = "done"
         await message.reply_text(
-            "✅ هذه صفحة المستوى الذي اخترته على DzExams:\\n\\n"
-            f"🏫 الطور: {level}\\n"
-            f"📚 المستوى: {text}\\n\\n"
+            "✅ هذه صفحة المستوى الذي اخترته على DzExams:\n\n"
+            f"🏫 الطور: {level}\n"
+            f"📚 المستوى: {text}\n\n"
             "ستجد داخل الصفحة المواد المتاحة، والدروس والملخصات "
-            "والتمارين والفروض والاختبارات حسب ما يوفره الموقع.\\n\\n"
-            f"{page_url}\\n\\n"
+            "والتمارين والفروض والاختبارات حسب ما يوفره الموقع.\n\n"
+            f"{page_url}\n\n"
             "ملاحظة: نرسل رابط الصفحة الرسمية، والملفات تُفتح من موقع DzExams نفسه.",
             disable_web_page_preview=True
         )
