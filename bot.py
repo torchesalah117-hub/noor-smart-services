@@ -439,7 +439,7 @@ def education_resource_url(grade_code, subject_code, term_code, resource_code):
 # Add files to the documents/ folder using the naming convention below.
 EDUCATION_PDF_DIR = Path("documents")
 EDUCATION_PDF_OVERRIDES = {
-    ("4am", "mathematiques", "e", "1"): "4am-mathematiques.pdf",
+    ("4am", "mathematiques", "e", "1"): "dzexams-4am-mathematiques.pdf",
 }
 
 
