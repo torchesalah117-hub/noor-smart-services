@@ -89,6 +89,27 @@ SERVICE_BUTTONS = set(AI_MODES) | {
     "🎬 إنشاء الفيديوهات",
     "🎓 التعليم والدراسة",
     "🧠 حل التمارين بالذكاء الاصطناعي",
+    "📚 تصفح DzExams",
+    "🏫 التعليم المتوسط",
+    "1 متوسط",
+    "2 متوسط",
+    "3 متوسط",
+    "4 متوسط",
+    "📅 2027",
+    "📅 2026",
+    "📅 2025",
+    "📅 2024",
+    "📅 2023",
+    "📅 2022",
+    "📅 2021",
+    "📐 الرياضيات",
+    "📝 فروض الفصل الأول",
+    "📝 اختبارات الفصل الأول",
+    "📝 فروض الفصل الثاني",
+    "📝 اختبارات الفصل الثاني",
+    "📝 فروض الفصل الثالث",
+    "📝 اختبارات الفصل الثالث",
+    "📖 دروس وتمارين",
     "🔙 القائمة الرئيسية"
 }
 
@@ -327,6 +348,31 @@ async def send_downloaded_files(message, url):
 
 
 
+# =============== DZEXAMS BROWSER ===============
+
+DZEXAMS_BASE = "https://www.dzexams.com/ar"
+DZEXAMS_PAGES = {
+    ("1 متوسط", "📐 الرياضيات", "📝 فروض الفصل الأول"):
+        f"{DZEXAMS_BASE}/1am/mathematiques/d1",
+    ("1 متوسط", "📐 الرياضيات", "📝 اختبارات الفصل الأول"):
+        f"{DZEXAMS_BASE}/1am/mathematiques/e1",
+    ("1 متوسط", "📐 الرياضيات", "📝 فروض الفصل الثاني"):
+        f"{DZEXAMS_BASE}/1am/mathematiques/d2",
+    ("1 متوسط", "📐 الرياضيات", "📝 اختبارات الفصل الثاني"):
+        f"{DZEXAMS_BASE}/1am/mathematiques/e2",
+    ("1 متوسط", "📐 الرياضيات", "📝 فروض الفصل الثالث"):
+        f"{DZEXAMS_BASE}/1am/mathematiques/d3",
+    ("1 متوسط", "📐 الرياضيات", "📝 اختبارات الفصل الثالث"):
+        f"{DZEXAMS_BASE}/1am/mathematiques/e3",
+    ("1 متوسط", "📐 الرياضيات", "📖 دروس وتمارين"):
+        f"{DZEXAMS_BASE}/1am/mathematiques/cours",
+}
+
+
+def education_keyboard(rows):
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+
+
 # =============== USER STATISTICS ===============
 
 def record_start_user(user):
@@ -468,16 +514,121 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if text == "🎓 التعليم والدراسة":
         context.user_data.clear()
-        keyboard = ReplyKeyboardMarkup(
-            [
-                ["🧠 حل التمارين بالذكاء الاصطناعي"],
-                ["🔙 القائمة الرئيسية"]
-            ],
-            resize_keyboard=True
-        )
+        keyboard = education_keyboard([
+            ["🧠 حل التمارين بالذكاء الاصطناعي"],
+            ["📚 تصفح DzExams"],
+            ["🔙 القائمة الرئيسية"]
+        ])
         await message.reply_text(
-            "🎓 قسم التعليم والدراسة\n\nاختر حل التمارين بالذكاء الاصطناعي:",
+            "🎓 قسم التعليم والدراسة\n\n"
+            "اختر خدمة الحل بالذكاء الاصطناعي أو تصفح الموارد الرسمية من DzExams.",
             reply_markup=keyboard
+        )
+        return
+
+    if text == "📚 تصفح DzExams":
+        context.user_data.clear()
+        context.user_data["education_step"] = "level"
+        await message.reply_text(
+            "🏫 اختر الطور الدراسي:",
+            reply_markup=education_keyboard([
+                ["🏫 التعليم المتوسط"],
+                ["🔙 القائمة الرئيسية"]
+            ])
+        )
+        return
+
+    if text == "🏫 التعليم المتوسط":
+        context.user_data["education_step"] = "grade"
+        await message.reply_text(
+            "اختر السنة الدراسية:",
+            reply_markup=education_keyboard([
+                ["1 متوسط", "2 متوسط"],
+                ["3 متوسط", "4 متوسط"],
+                ["🔙 القائمة الرئيسية"]
+            ])
+        )
+        return
+
+    if text in ("1 متوسط", "2 متوسط", "3 متوسط", "4 متوسط"):
+        if text != "1 متوسط":
+            context.user_data["education_step"] = "grade"
+            await message.reply_text(
+                "هذه السنة لم نتحقق بعد من روابطها على DzExams. "
+                "حالياً نبدأ بالسنة الأولى متوسط ثم نضيف بقية السنوات بعد اختبار روابطها.",
+                reply_markup=education_keyboard([
+                    ["1 متوسط", "2 متوسط"],
+                    ["3 متوسط", "4 متوسط"],
+                    ["🔙 القائمة الرئيسية"]
+                ])
+            )
+            return
+        context.user_data["education_grade"] = text
+        context.user_data["education_step"] = "year"
+        await message.reply_text(
+            "📅 اختر السنة الموجودة على النماذج:",
+            reply_markup=education_keyboard([
+                ["📅 2027", "📅 2026"],
+                ["📅 2025", "📅 2024"],
+                ["📅 2023", "📅 2022"],
+                ["📅 2021"],
+                ["🔙 القائمة الرئيسية"]
+            ])
+        )
+        return
+
+    if text in ("📅 2027", "📅 2026", "📅 2025", "📅 2024",
+                "📅 2023", "📅 2022", "📅 2021"):
+        context.user_data["education_year"] = text.replace("📅 ", "")
+        context.user_data["education_step"] = "subject"
+        await message.reply_text(
+            f"تم اختيار سنة {context.user_data['education_year']}. اختر المادة:",
+            reply_markup=education_keyboard([
+                ["📐 الرياضيات"],
+                ["🔙 القائمة الرئيسية"]
+            ])
+        )
+        return
+
+    if text == "📐 الرياضيات":
+        context.user_data["education_subject"] = text
+        context.user_data["education_step"] = "type"
+        await message.reply_text(
+            "اختر نوع المورد:",
+            reply_markup=education_keyboard([
+                ["📝 فروض الفصل الأول", "📝 اختبارات الفصل الأول"],
+                ["📝 فروض الفصل الثاني", "📝 اختبارات الفصل الثاني"],
+                ["📝 فروض الفصل الثالث", "📝 اختبارات الفصل الثالث"],
+                ["📖 دروس وتمارين"],
+                ["🔙 القائمة الرئيسية"]
+            ])
+        )
+        return
+
+    if text in (
+        "📝 فروض الفصل الأول", "📝 اختبارات الفصل الأول",
+        "📝 فروض الفصل الثاني", "📝 اختبارات الفصل الثاني",
+        "📝 فروض الفصل الثالث", "📝 اختبارات الفصل الثالث",
+        "📖 دروس وتمارين"
+    ):
+        grade = context.user_data.get("education_grade")
+        subject = context.user_data.get("education_subject")
+        year = context.user_data.get("education_year")
+        page_url = DZEXAMS_PAGES.get((grade, subject, text))
+        if not page_url:
+            await message.reply_text("لم نعثر على رابط موثّق لهذا الاختيار بعد.")
+            return
+        await message.reply_text(
+            "✅ هذه صفحة DzExams الرسمية للموارد التي اخترتها:\n\n"
+            f"🏫 المستوى: {grade}\n"
+            f"📅 السنة المختارة: {year}\n"
+            f"📐 المادة: الرياضيات\n"
+            f"📚 النوع: {text}\n\n"
+            "افتح الرابط، ثم اختر النموذج الموافق للسنة من القائمة داخل الموقع. "
+            "الصفحة تعرض النماذج حسب السنوات، لكن اختيار السنة هنا لا يفلتر الصفحة تلقائياً.\n\n"
+            f"{page_url}\n\n"
+            "ملاحظة: البوت يرسل الرابط الرسمي ولا يعيد استضافة ملفات الموقع.",
+            disable_web_page_preview=True
         )
         return
 
