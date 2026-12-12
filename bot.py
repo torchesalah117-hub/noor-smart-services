@@ -82,6 +82,7 @@ AI_MODES = {
 }
 
 SERVICE_BUTTONS = set(AI_MODES) | {
+    "📊 إحصائيات البوت",
     "🎨 إنشاء الصور",
     "🪄 تعديل الصور",
     "📥 تنزيل الفيديوهات والصور",
@@ -424,12 +425,19 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # =============== START ===============
 
+def menu_for_user(user):
+    rows = list(MENU)
+    if user and ADMIN_USER_ID and str(user.id) == ADMIN_USER_ID:
+        rows.append(["📊 إحصائيات البوت"])
+    return rows
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     record_start_user(update.effective_user)
     context.user_data.clear()
 
     keyboard = ReplyKeyboardMarkup(
-        MENU,
+        menu_for_user(update.effective_user),
         resize_keyboard=True
     )
 
@@ -454,6 +462,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if text in SERVICE_BUTTONS:
         context.user_data.clear()
 
+    if text == "📊 إحصائيات البوت":
+        await stats_command(update, context)
+        return
+
     if text == "🎓 التعليم والدراسة":
         context.user_data.clear()
         keyboard = ReplyKeyboardMarkup(
@@ -471,7 +483,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if text == "🔙 القائمة الرئيسية":
         context.user_data.clear()
-        keyboard = ReplyKeyboardMarkup(MENU, resize_keyboard=True)
+        keyboard = ReplyKeyboardMarkup(
+            menu_for_user(update.effective_user),
+            resize_keyboard=True
+        )
         await message.reply_text("القائمة الرئيسية:", reply_markup=keyboard)
         return
 
