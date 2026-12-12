@@ -8,6 +8,7 @@ import uuid
 import shutil
 import tempfile
 import urllib.request
+from datetime import datetime, timezone, timedelta
 
 from io import BytesIO
 from pathlib import Path
@@ -37,6 +38,8 @@ TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 CF_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN")
 CF_ACCOUNT = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+ADMIN_USER_ID = os.getenv("ADMIN_USER_ID", "").strip()
+STATS_FILE = Path("bot_stats.json")
 
 MODEL = "openai/gpt-oss-120b"
 
@@ -322,9 +325,107 @@ async def send_downloaded_files(message, url):
             shutil.rmtree(folder, ignore_errors=True)
 
 
+
+# =============== USER STATISTICS ===============
+
+def record_start_user(user):
+    if not user:
+        return
+
+    try:
+        if STATS_FILE.exists():
+            data = json.loads(STATS_FILE.read_text(encoding="utf-8"))
+        else:
+            data = {}
+
+        now = datetime.now(timezone.utc).isoformat()
+        key = str(user.id)
+        entry = data.get(key, {
+            "first_seen": now,
+            "starts": 0
+        })
+        entry.update({
+            "user_id": key,
+            "first_name": user.first_name or "مستخدم",
+            "username": user.username or "",
+            "last_seen": now
+        })
+        entry["starts"] = int(entry.get("starts", 0)) + 1
+        data[key] = entry
+
+        STATS_FILE.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2),
+            encoding="utf-8"
+        )
+    except Exception:
+        logging.exception("Could not save bot user statistics")
+
+
+async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+
+    if not ADMIN_USER_ID:
+        await update.effective_message.reply_text(
+            "إحصائيات البوت غير مفعّلة بعد. أضف ADMIN_USER_ID "
+            "إلى GitHub Secrets ثم أعد تشغيل البوت."
+        )
+        return
+
+    if not user or str(user.id) != ADMIN_USER_ID:
+        await update.effective_message.reply_text("هذا الأمر مخصص لمالك البوت فقط.")
+        return
+
+    try:
+        if STATS_FILE.exists():
+            data = json.loads(STATS_FILE.read_text(encoding="utf-8"))
+        else:
+            data = {}
+
+        users = list(data.values())
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        recent = 0
+        for item in users:
+            try:
+                seen = datetime.fromisoformat(item.get("first_seen", ""))
+                if seen >= cutoff:
+                    recent += 1
+            except (TypeError, ValueError):
+                pass
+
+        lines = [
+            "📊 إحصائيات بوت الخدمات الذكي",
+            "",
+            f"👥 إجمالي من بدأوا البوت: {len(users)}",
+            f"🆕 مستخدمون جدد خلال آخر 24 ساعة: {recent}",
+            "",
+            "👤 آخر 20 مستخدماً:"
+        ]
+
+        latest = sorted(
+            users,
+            key=lambda item: item.get("last_seen", ""),
+            reverse=True
+        )[:20]
+
+        if not latest:
+            lines.append("لا يوجد مستخدمون مسجلون بعد.")
+        else:
+            for index, item in enumerate(latest, 1):
+                name = item.get("first_name", "مستخدم")
+                username = item.get("username")
+                handle = f" (@{username})" if username else ""
+                lines.append(f"{index}. {name}{handle}")
+
+        await update.effective_message.reply_text("\n".join(lines))
+    except Exception:
+        logging.exception("Could not read bot statistics")
+        await update.effective_message.reply_text("تعذر قراءة الإحصائيات حالياً.")
+
+
 # =============== START ===============
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    record_start_user(update.effective_user)
     context.user_data.clear()
 
     keyboard = ReplyKeyboardMarkup(
@@ -334,7 +435,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
         "👋 مرحباً بك في بوت الخدمات الذكي.\n\n"
-        "اختر الخدمة التي تريد استعمالها:",
+        "اختر الخدمة التي تريد استعمالها:\n\n"
+        "ملاحظة: نسجل اسم المستخدم واسم الحساب ووقت بدء الاستخدام لأغراض إحصائيات البوت.",
         reply_markup=keyboard
     )
 
@@ -598,6 +700,7 @@ def main():
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("stats", stats_command))
 
     app.add_handler(
         MessageHandler(filters.PHOTO, handle_photo)
