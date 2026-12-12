@@ -90,7 +90,9 @@ SERVICE_BUTTONS = set(AI_MODES) | {
     "🎓 التعليم والدراسة",
     "🧠 حل التمارين بالذكاء الاصطناعي",
     "📚 تصفح DzExams",
+    "🏫 التعليم الابتدائي",
     "🏫 التعليم المتوسط",
+    "🏫 التعليم الثانوي",
     "🔙 القائمة الرئيسية"
 }
 
@@ -513,102 +515,85 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text(
             "🏫 اختر الطور الدراسي:",
             reply_markup=education_keyboard([
+                ["🏫 التعليم الابتدائي"],
                 ["🏫 التعليم المتوسط"],
+                ["🏫 التعليم الثانوي"],
                 ["🔙 القائمة الرئيسية"]
             ])
         )
         return
 
-    if text == "🏫 التعليم المتوسط":
+    education_levels = {
+        "🏫 التعليم الابتدائي": [
+            ("القسم التحضيري", "0ap"),
+            ("1 ابتدائي", "1ap"),
+            ("2 ابتدائي", "2ap"),
+            ("3 ابتدائي", "3ap"),
+            ("4 ابتدائي", "4ap"),
+            ("5 ابتدائي", "5ap"),
+            ("شهادة التعليم الابتدائي", "bep")
+        ],
+        "🏫 التعليم المتوسط": [
+            ("1 متوسط", "1am"),
+            ("2 متوسط", "2am"),
+            ("3 متوسط", "3am"),
+            ("4 متوسط", "4am"),
+            ("شهادة التعليم المتوسط", "bem")
+        ],
+        "🏫 التعليم الثانوي": [
+            ("1 ثانوي", "1as"),
+            ("2 ثانوي", "2as"),
+            ("3 ثانوي", "3as"),
+            ("شهادة البكالوريا", "bac")
+        ]
+    }
+
+    if text in education_levels:
+        context.user_data.clear()
         context.user_data["education_step"] = "grade"
+        context.user_data["education_level"] = text
+        grades = education_levels[text]
+        rows = [[name] for name, code in grades]
+        rows.append(["🔙 القائمة الرئيسية"])
         await message.reply_text(
-            "اختر السنة الدراسية:",
-            reply_markup=education_keyboard([
-                ["1 متوسط", "2 متوسط"],
-                ["3 متوسط", "4 متوسط"],
-                ["🔙 القائمة الرئيسية"]
-            ])
+            "📚 اختر السنة أو الشهادة:",
+            reply_markup=education_keyboard(rows)
         )
         return
 
-    if text in ("1 متوسط", "2 متوسط", "3 متوسط", "4 متوسط"):
-        if text != "1 متوسط":
-            context.user_data["education_step"] = "grade"
-            await message.reply_text(
-                "هذه السنة لم نتحقق بعد من روابطها على DzExams. "
-                "حالياً نبدأ بالسنة الأولى متوسط ثم نضيف بقية السنوات بعد اختبار روابطها.",
-                reply_markup=education_keyboard([
-                    ["1 متوسط", "2 متوسط"],
-                    ["3 متوسط", "4 متوسط"],
-                    ["🔙 القائمة الرئيسية"]
-                ])
-            )
-            return
+    education_grade_pages = {
+        "القسم التحضيري": "0ap",
+        "1 ابتدائي": "1ap",
+        "2 ابتدائي": "2ap",
+        "3 ابتدائي": "3ap",
+        "4 ابتدائي": "4ap",
+        "5 ابتدائي": "5ap",
+        "شهادة التعليم الابتدائي": "bep",
+        "1 متوسط": "1am",
+        "2 متوسط": "2am",
+        "3 متوسط": "3am",
+        "4 متوسط": "4am",
+        "شهادة التعليم المتوسط": "bem",
+        "1 ثانوي": "1as",
+        "2 ثانوي": "2as",
+        "3 ثانوي": "3as",
+        "شهادة البكالوريا": "bac"
+    }
+
+    if text in education_grade_pages:
+        code = education_grade_pages[text]
+        page_url = f"{DZEXAMS_BASE}/{code}"
+        level = context.user_data.get("education_level", "التعليم")
         context.user_data["education_grade"] = text
-        context.user_data["education_step"] = "year"
+        context.user_data["education_step"] = "done"
         await message.reply_text(
-            "📅 اختر السنة الموجودة على النماذج:",
-            reply_markup=education_keyboard([
-                ["📅 2027", "📅 2026"],
-                ["📅 2025", "📅 2024"],
-                ["📅 2023", "📅 2022"],
-                ["📅 2021"],
-                ["🔙 القائمة الرئيسية"]
-            ])
-        )
-        return
-
-    if text in ("📅 2027", "📅 2026", "📅 2025", "📅 2024",
-                "📅 2023", "📅 2022", "📅 2021"):
-        context.user_data["education_year"] = text.replace("📅 ", "")
-        context.user_data["education_step"] = "subject"
-        await message.reply_text(
-            f"تم اختيار سنة {context.user_data['education_year']}. اختر المادة:",
-            reply_markup=education_keyboard([
-                ["📐 الرياضيات"],
-                ["🔙 القائمة الرئيسية"]
-            ])
-        )
-        return
-
-    if text == "📐 الرياضيات":
-        context.user_data["education_subject"] = text
-        context.user_data["education_step"] = "type"
-        await message.reply_text(
-            "اختر نوع المورد:",
-            reply_markup=education_keyboard([
-                ["📝 فروض الفصل الأول", "📝 اختبارات الفصل الأول"],
-                ["📝 فروض الفصل الثاني", "📝 اختبارات الفصل الثاني"],
-                ["📝 فروض الفصل الثالث", "📝 اختبارات الفصل الثالث"],
-                ["📖 دروس وتمارين"],
-                ["🔙 القائمة الرئيسية"]
-            ])
-        )
-        return
-
-    if text in (
-        "📝 فروض الفصل الأول", "📝 اختبارات الفصل الأول",
-        "📝 فروض الفصل الثاني", "📝 اختبارات الفصل الثاني",
-        "📝 فروض الفصل الثالث", "📝 اختبارات الفصل الثالث",
-        "📖 دروس وتمارين"
-    ):
-        grade = context.user_data.get("education_grade")
-        subject = context.user_data.get("education_subject")
-        year = context.user_data.get("education_year")
-        page_url = DZEXAMS_PAGES.get((grade, subject, text))
-        if not page_url:
-            await message.reply_text("لم نعثر على رابط موثّق لهذا الاختيار بعد.")
-            return
-        await message.reply_text(
-            "✅ هذه صفحة DzExams الرسمية للموارد التي اخترتها:\n\n"
-            f"🏫 المستوى: {grade}\n"
-            f"📅 السنة المختارة: {year}\n"
-            f"📐 المادة: الرياضيات\n"
-            f"📚 النوع: {text}\n\n"
-            "افتح الرابط، ثم اختر النموذج الموافق للسنة من القائمة داخل الموقع. "
-            "الصفحة تعرض النماذج حسب السنوات، لكن اختيار السنة هنا لا يفلتر الصفحة تلقائياً.\n\n"
-            f"{page_url}\n\n"
-            "ملاحظة: البوت يرسل الرابط الرسمي ولا يعيد استضافة ملفات الموقع.",
+            "✅ هذه صفحة المستوى الذي اخترته على DzExams:\\n\\n"
+            f"🏫 الطور: {level}\\n"
+            f"📚 المستوى: {text}\\n\\n"
+            "ستجد داخل الصفحة المواد المتاحة، والدروس والملخصات "
+            "والتمارين والفروض والاختبارات حسب ما يوفره الموقع.\\n\\n"
+            f"{page_url}\\n\\n"
+            "ملاحظة: نرسل رابط الصفحة الرسمية، والملفات تُفتح من موقع DzExams نفسه.",
             disable_web_page_preview=True
         )
         return
