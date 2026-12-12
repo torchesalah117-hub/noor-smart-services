@@ -606,7 +606,7 @@ def fetch_education_links(category_url, limit=20):
             continue
         if (path.startswith(category_path + "/") or path.startswith(subject_prefix + "/")
             or "/ar/sujets/" in low_path or "/ar/sujet/" in low_path
-            or any(token in low_path for token in ("/exam/", "/document/", "/model/")):
+            or any(token in low_path for token in ("/exam/", "/document/", "/model/"))):
             if link not in detail_pages:
                 detail_pages.append(link)
     return detail_pages[:limit] or [page_url]
