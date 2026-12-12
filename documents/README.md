@@ -22,7 +22,7 @@ Examples:
 - `1ap-mathematiques-e1.pdf`
 - `5ap-arabe-d2.pdf`
 - `1am-francais-e3.pdf`
-- `3am-sciences-coursall.pdf`
+- `3am-sciences-cours1.pdf`
 - `1as-physique-e1.pdf`
 - `3as-philosophie-d2.pdf`
 
