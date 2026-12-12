@@ -466,7 +466,7 @@ class DzExamsLinkParser(HTMLParser):
             return
         value = unquote(str(value).replace("\\/", "/").replace("&amp;", "&"))
         value = value.strip()
-        if value:
+        if value.startswith(("https://", "http://", "//", "/")):
             self.links.append(value)
         self.links.extend(self.URL_RE.findall(value))
 
