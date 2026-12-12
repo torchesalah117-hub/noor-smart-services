@@ -844,17 +844,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         await message.reply_text(
-            "✅ وجدت القسم المطلوب على DzExams\n\n"
-            f"🏫 السنة: {context.user_data.get('edu_grade')}\n"
-            f"📘 المادة: {context.user_data.get('edu_subject')}\n"
-            f"🗓️ الفصل: {context.user_data.get('edu_term')}\n"
-            f"📂 المحتوى: {text}\n\n"
-            "اضغط الرابط لعرض الملفات المتاحة وتحميلها من الموقع:",
-            disable_web_page_preview=True
+            "⚠️ لم أجد ملف PDF جاهزاً لهذا الاختيار حالياً.\n\n"
+            "لم أرسل لك رابطاً كما طلبت. جرّب مادة أو فصلاً آخر، "
+            "أو أعد المحاولة لاحقاً عندما يتوفر ملف PDF قابل للتنزيل."
         )
-        await message.reply_text(url, disable_web_page_preview=True)
         await message.reply_text(
-            "تقدر ترجع وتختار مادة أو فصلاً آخر.",
+            "اختر خدمة أخرى:",
             reply_markup=education_keyboard([
                 ["📚 المكتبة التعليمية"],
                 ["🔙 القائمة الرئيسية"]
