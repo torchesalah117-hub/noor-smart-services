@@ -1060,24 +1060,49 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             grade_code, subject_code, term_code, resource_code
         )
 
-        await message.reply_text("⏳ أبحث في DzExams عن روابط المواضيع...")
+        await message.reply_text("⏳ أبحث عن ملف PDF في DzExams...")
+        temp_dir = None
         try:
-            links = await asyncio.to_thread(fetch_education_links, url, 20)
-            header = (
-                f"📚 {context.user_data.get('edu_grade')} - {context.user_data.get('edu_subject')}\n"
-                f"🗓️ {context.user_data.get('edu_term')} | {text}\n\n"
-                "🔗 روابط المواضيع المتاحة من DzExams:\n\n"
+            temp_dir, pdf_path = await asyncio.to_thread(
+                fetch_education_pdf, url
             )
-            body = "\n\n".join(f"{i}. {link}" for i, link in enumerate(links, 1))
-            await message.reply_text(header + body, disable_web_page_preview=True)
+
+            # Use a bundled PDF only when the automatic DzExams search finds none.
+            if not pdf_path:
+                pdf_path = find_education_pdf(
+                    grade_code, subject_code, resource_code, term_code
+                )
+
+            if pdf_path:
+                await send_education_pdf(
+                    message,
+                    pdf_path,
+                    context.user_data.get("edu_grade", ""),
+                    context.user_data.get("edu_subject", ""),
+                    context.user_data.get("edu_term", ""),
+                    text
+                )
+            else:
+                await message.reply_text(
+                    "⚠️ لم أجد ملف PDF قابلاً للتنزيل لهذا الاختيار حالياً.\n"
+                    "لم أرسل رابطاً بديلاً. جرّب مادة أو فصلاً آخر."
+                )
+
             await message.reply_text(
                 "تقدر تختار مادة أو فصلاً آخر من المكتبة التعليمية.",
-                reply_markup=education_keyboard([["📚 المكتبة التعليمية"], ["🔙 القائمة الرئيسية"]])
+                reply_markup=education_keyboard([
+                    ["📚 المكتبة التعليمية"],
+                    ["🔙 القائمة الرئيسية"]
+                ])
             )
         except Exception:
-            logging.exception("Education links workflow failed")
-            await message.reply_text("❌ تعذر جلب روابط DzExams حالياً. حاول مرة أخرى لاحقاً.")
+            logging.exception("Education PDF workflow failed")
+            await message.reply_text(
+                "❌ تعذر جلب ملف PDF من DzExams حالياً. حاول مرة أخرى لاحقاً."
+            )
         finally:
+            if temp_dir:
+                shutil.rmtree(temp_dir, ignore_errors=True)
             context.user_data.clear()
         return
 
