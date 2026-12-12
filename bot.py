@@ -1039,12 +1039,14 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("⏳ أبحث في DzExams عن ملف PDF قابل للتنزيل...")
         temp_folder = None
         try:
-            pdf_path = find_education_pdf(
-                grade_code, subject_code, resource_code, term_code
+            # Always try the live DzExams catalogue first so users receive
+            # the currently available exam, not an older bundled sample.
+            temp_folder, pdf_path = await asyncio.to_thread(
+                fetch_education_pdf, url
             )
             if pdf_path is None:
-                temp_folder, pdf_path = await asyncio.to_thread(
-                    fetch_education_pdf, url
+                pdf_path = find_education_pdf(
+                    grade_code, subject_code, resource_code, term_code
                 )
 
             if pdf_path:
