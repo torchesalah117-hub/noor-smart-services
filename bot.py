@@ -435,6 +435,41 @@ def education_resource_url(grade_code, subject_code, term_code, resource_code):
         return f"{subject_url}/category/{resource_code}{term_code}"
     return f"{subject_url}/{resource_code}{term_code}"
 
+# Local PDF files are sent directly in Telegram when available.
+# Add files to the documents/ folder using the naming convention below.
+EDUCATION_PDF_DIR = Path("documents")
+EDUCATION_PDF_OVERRIDES = {
+    ("4am", "mathematiques", "e", "1"): "4am-mathematiques.pdf",
+}
+
+
+def find_education_pdf(grade_code, subject_code, resource_code, term_code):
+    filename = EDUCATION_PDF_OVERRIDES.get(
+        (grade_code, subject_code, resource_code, term_code)
+    )
+    if not filename:
+        filename = (
+            f"{grade_code}-{subject_code}-{resource_code}{term_code}.pdf"
+        )
+    path = EDUCATION_PDF_DIR / filename
+    return path if path.is_file() else None
+
+
+async def send_education_pdf(message, pdf_path, grade, subject, term, resource):
+    caption = (
+        "📄 ملف تعليمي جاهز للتحميل\n\n"
+        f"🏫 السنة: {grade}\n"
+        f"📘 المادة: {subject}\n"
+        f"🗓️ الفصل: {term}\n"
+        f"📂 المحتوى: {resource}"
+    )
+    with pdf_path.open("rb") as pdf_file:
+        await message.reply_document(
+            document=pdf_file,
+            filename=pdf_path.name,
+            caption=caption
+        )
+
 
 # =============== USER STATISTICS ===============
 
@@ -783,6 +818,31 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         url = education_resource_url(
             grade_code, subject_code, term_code, resource_code
         )
+
+        # Send a real PDF attachment instead of a website link when the file
+        # exists in documents/. The website link remains the fallback.
+        pdf_path = find_education_pdf(
+            grade_code, subject_code, resource_code, term_code
+        )
+        if pdf_path:
+            await send_education_pdf(
+                message,
+                pdf_path,
+                context.user_data.get("edu_grade"),
+                context.user_data.get("edu_subject"),
+                context.user_data.get("edu_term"),
+                text
+            )
+            await message.reply_text(
+                "تقدر ترجع وتختار مادة أو فصلاً آخر.",
+                reply_markup=education_keyboard([
+                    ["📚 المكتبة التعليمية"],
+                    ["🔙 القائمة الرئيسية"]
+                ])
+            )
+            context.user_data.clear()
+            return
+
         await message.reply_text(
             "✅ وجدت القسم المطلوب على DzExams\n\n"
             f"🏫 السنة: {context.user_data.get('edu_grade')}\n"
