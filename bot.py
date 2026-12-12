@@ -451,36 +451,53 @@ EDUCATION_ALLOWED_HOSTS = {
 
 
 class DzExamsLinkParser(HTMLParser):
-    """Collect resource links and embedded document URLs from a page."""
+    """Collect URLs from links, data attributes, inline handlers and scripts."""
+    URL_RE = re.compile(
+        r"""(?:(?:https?:)?//|/)[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+""",
+        re.I
+    )
+
     def __init__(self):
         super().__init__()
         self.links = []
 
+    def _collect(self, value):
+        if not value:
+            return
+        value = unquote(str(value).replace("\\/", "/").replace("&amp;", "&"))
+        value = value.strip()
+        if value:
+            self.links.append(value)
+        self.links.extend(self.URL_RE.findall(value))
+
     def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        for key in ("href", "src", "data", "data-href", "data-url", "data-src"):
-            value = attrs.get(key)
-            if value:
-                self.links.append(value.strip())
-        onclick = attrs.get("onclick", "")
-        if onclick:
-            self.links.extend(
-                re.findall(r"""['"]((?:https?:)?//[^'"]+|/[^'"]+\.pdf[^'"]*)['"]""", onclick, re.I)
-            )
+        for key, value in attrs:
+            key = (key or "").lower()
+            if key in ("href", "src", "data", "action", "formaction", "onclick") or key.startswith("data-"):
+                self._collect(value)
+
+    def handle_data(self, data):
+        self._collect(data)
 
 
 def _fetch_page(url):
     request = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Mozilla/5.0 (compatible; NoorEducationBot/1.0)",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/122.0 Safari/537.36",
             "Accept": "text/html,application/xhtml+xml,application/pdf,*/*",
+            "Accept-Language": "ar,en-US;q=0.8,en;q=0.6",
+            "Referer": "https://www.dzexams.com/",
         }
     )
-    with urllib.request.urlopen(request, timeout=25) as response:
+    with urllib.request.urlopen(request, timeout=30) as response:
         final_url = response.geturl()
-        data = response.read(4 * 1024 * 1024)
+        data = response.read(6 * 1024 * 1024)
         content_type = response.headers.get("Content-Type", "").lower()
+    logging.info(
+        "DzExams page fetched: requested=%s final=%s type=%s bytes=%s",
+        url, final_url, content_type, len(data)
+    )
     return final_url, data, content_type
 
 
@@ -497,13 +514,16 @@ def _page_links(url, html_bytes):
     parser.feed(html_bytes.decode("utf-8", errors="replace"))
     found = []
     for raw in parser.links:
+        raw = raw.strip().strip(chr(34) + chr(39))
+        if not raw or raw.startswith(("javascript:", "mailto:", "tel:", "#")):
+            continue
         candidate = urljoin(url, raw.replace("&amp;", "&"))
         parsed = urlparse(candidate)
         if parsed.scheme not in ("http", "https"):
             continue
-        if _is_allowed_education_url(candidate):
-            if candidate not in found:
-                found.append(candidate)
+        if _is_allowed_education_url(candidate) and candidate not in found:
+            found.append(candidate)
+    logging.info("DzExams links extracted: page=%s count=%d", url, len(found))
     return found
 
 
@@ -512,20 +532,31 @@ def _pdf_candidates(page_url, html_bytes):
     candidates = []
     for link in links:
         path = unquote(urlparse(link).path).lower()
-        if path.endswith(".pdf") or ".pdf/" in path or "download" in path.lower():
+        query = urlparse(link).query.lower()
+        if (
+            path.endswith(".pdf") or ".pdf/" in path
+            or "download" in path or "download" in query
+            or "attachment" in query or "file=" in query
+        ) and link not in candidates:
             candidates.append(link)
-    # Also detect PDF URLs written directly in scripts or page text.
-    text = html_bytes.decode("utf-8", errors="replace")
-    for raw in re.findall(
-        r"""(?:(?:https?:)?//|/)[^\s"'<>]+?\.pdf(?:\?[^\s"'<>]*)?""",
-        text,
-        re.I
-    ):
-        link = urljoin(page_url, raw)
-        if _is_allowed_education_url(link) and link not in candidates:
-            candidates.append(link)
-    return candidates, links
 
+    text = html_bytes.decode("utf-8", errors="replace")
+    text = text.replace("\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
+    patterns = (
+        r"""(?:(?:https?:)?//|/)[^\s"'<>\\]+?\.pdf(?:\?[^\s"'<>]*)?""",
+        r"""(?:file|url|pdf|download|document)\s*[:=]\s*['"]([^'"]+)['"]""",
+    )
+    for pattern in patterns:
+        for raw in re.findall(pattern, text, re.I):
+            link = urljoin(page_url, raw.strip())
+            if _is_allowed_education_url(link) and link not in candidates:
+                candidates.append(link)
+
+    logging.info(
+        "DzExams PDF candidates: page=%s links=%d pdf_candidates=%d",
+        page_url, len(links), len(candidates)
+    )
+    return candidates, links
 
 def _download_pdf(url, target_dir):
     if not _is_allowed_education_url(url):
@@ -558,7 +589,7 @@ def _download_pdf(url, target_dir):
 
 
 def fetch_education_pdf(category_url):
-    """Find and download one permitted PDF for the selected DzExams category."""
+    """Discover and download a PDF from a DzExams category or its model pages."""
     temp_dir = tempfile.mkdtemp(prefix="dzexams_pdf_")
     try:
         page_url, page_data, content_type = _fetch_page(category_url)
@@ -568,26 +599,42 @@ def fetch_education_pdf(category_url):
             return temp_dir, direct
 
         direct_candidates, links = _pdf_candidates(page_url, page_data)
-        for pdf_url in direct_candidates[:12]:
+        logging.info(
+            "DzExams category scan: url=%s links=%d direct_pdfs=%d",
+            page_url, len(links), len(direct_candidates)
+        )
+
+        for pdf_url in direct_candidates[:30]:
             path = _download_pdf(pdf_url, temp_dir)
             if path:
+                logging.info("DzExams PDF downloaded from category: %s", pdf_url)
                 return temp_dir, path
 
-        # Follow only item pages belonging to the selected category.
-        # Site navigation links appear first in the HTML and must not consume the limit.
-        category_path = urlparse(page_url).path.rstrip("/")
+        parsed_category = urlparse(page_url)
+        category_parts = [p for p in parsed_category.path.rstrip("/").split("/") if p]
+        subject_prefix = "/" + "/".join(category_parts[:3]) if len(category_parts) >= 3 else parsed_category.path.rstrip("/")
         detail_pages = []
         for link in links:
             parsed = urlparse(link)
             path = parsed.path.rstrip("/")
-            if not path.startswith(category_path + "/"):
+            low_path = path.lower()
+            if link == page_url or path == parsed_category.path.rstrip("/"):
                 continue
-            if path.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif")):
+            if not _is_allowed_education_url(link):
+                continue
+            if not (
+                path.startswith(parsed_category.path.rstrip("/") + "/")
+                or path.startswith(subject_prefix + "/")
+                or any(token in low_path for token in ("/exam/", "/sujet/", "/document/", "/model/"))
+            ):
+                continue
+            if low_path.endswith((".jpg", ".jpeg", ".png", ".webp", ".gif", ".css", ".js")):
                 continue
             if link not in detail_pages:
                 detail_pages.append(link)
 
-        for detail_url in detail_pages[:40]:
+        logging.info("DzExams model/detail pages discovered: %d", len(detail_pages))
+        for detail_url in detail_pages[:60]:
             try:
                 detail_final, detail_data, detail_type = _fetch_page(detail_url)
                 if "pdf" in detail_type and detail_data.startswith(b"%PDF-"):
@@ -595,20 +642,24 @@ def fetch_education_pdf(category_url):
                     direct.write_bytes(detail_data)
                     return temp_dir, direct
                 pdfs, _ = _pdf_candidates(detail_final, detail_data)
-                for pdf_url in pdfs[:8]:
+                for pdf_url in pdfs[:15]:
                     path = _download_pdf(pdf_url, temp_dir)
                     if path:
+                        logging.info("DzExams PDF downloaded from detail: %s", pdf_url)
                         return temp_dir, path
             except Exception:
-                logging.exception("Skipping unavailable DzExams detail page: %s", detail_url)
+                logging.exception("Skipping DzExams detail page: %s", detail_url)
 
+        logging.warning(
+            "No downloadable PDF found: category=%s discovered_links=%d detail_pages=%d",
+            category_url, len(links), len(detail_pages)
+        )
         shutil.rmtree(temp_dir, ignore_errors=True)
         return None, None
     except Exception:
         logging.exception("Could not inspect DzExams category: %s", category_url)
         shutil.rmtree(temp_dir, ignore_errors=True)
         return None, None
-
 
 def find_education_pdf(grade_code, subject_code, resource_code, term_code):
     filename = EDUCATION_PDF_OVERRIDES.get(
