@@ -4,10 +4,13 @@ import asyncio
 import logging
 import base64
 import json
+import re
 import uuid
 import shutil
 import tempfile
 import urllib.request
+from html.parser import HTMLParser
+from urllib.parse import urlparse, urljoin, unquote
 from datetime import datetime, timezone, timedelta
 
 from io import BytesIO
@@ -435,7 +438,86 @@ def education_resource_url(grade_code, subject_code, term_code, resource_code):
         return f"{subject_url}/category/{resource_code}{term_code}"
     return f"{subject_url}/{resource_code}{term_code}"
 
-# Local PDF files are sent directly in Telegram when available.
+# PDFs are fetched on demand from the selected DzExams resource page.
+# Existing local files remain a fast fallback for resources already bundled.
+EDUCATION_PDF_DIR = Path("documents")
+EDUCATION_PDF_OVERRIDES = {
+    ("4am", "mathematiques", "e", "1"): "dzexams-4am-mathematiques.pdf",
+}
+MAX_EDUCATION_PDF_BYTES = 25 * 1024 * 1024
+EDUCATION_ALLOWED_HOSTS = {
+    "dzexams.com", "www.dzexams.com", "uploads.dzexams.com"
+}
+
+
+class DzExamsLinkParser(HTMLParser):
+    """Collect resource links and embedded document URLs from a page."""
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        for key in ("href", "src", "data", "data-href", "data-url", "data-src"):
+            value = attrs.get(key)
+            if value:
+                self.links.append(value.strip())
+        onclick = attrs.get("onclick", "")
+        if onclick:
+            self.links.extend(
+                re.findall(r"""['"]((?:https?:)?//[^'"]+|/[^'"]+\.pdf[^'"]*)['"]""", onclick, re.I)
+            )
+
+
+def _fetch_page(url):
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (compatible; NoorEducationBot/1.0)",
+            "Accept": "text/html,application/xhtml+xml,application/pdf,*/*",
+        }
+    )
+    with urllib.request.urlopen(request, timeout=25) as response:
+        final_url = response.geturl()
+        data = response.read(4 * 1024 * 1024)
+        content_type = response.headers.get("Content-Type", "").lower()
+    return final_url, data, content_type
+
+
+def _is_allowed_education_url(url):
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (
+        host in EDUCATION_ALLOWED_HOSTS
+    )
+
+
+def _page_links(url, html_bytes):
+    parser = DzExamsLinkParser()
+    parser.feed(html_bytes.decode("utf-8", errors="replace"))
+    found = []
+    for raw in parser.links:
+        candidate = urljoin(url, raw.replace("&amp;", "&"))
+        parsed = urlparse(candidate)
+        if parsed.scheme not in ("http", "https"):
+            continue
+        if parsed.hostname and parsed.hostname.lower() in EDUCATION_ALLOWED_HOSTS:
+            if candidate not in found:
+                found.append(candidate)
+    return found
+
+
+def _pdf_candidates(page_url, html_bytes):
+    links = _page_links(page_url, html_bytes)
+    candidates = []
+    for link in links:
+        path = unquote(urlparse(link).path).lower()
+        if path.endswith(".pdf") or ".pdf/" in path or "download" in path.lower():
+            candidates.append(link)
+    # Also detect PDF URLs written directly in scripts or page text.
+    text = html_bytes.decode("utf-8", errors="replace")
+    for raw in re.findall(
+        r"""(?:https?:)?//[A-Za-z0-9._-]+(?:/[A-Za-z0-9._~!# Local PDF files are sent directly in Telegram when available.
 # Add files to the documents/ folder using the naming convention below.
 EDUCATION_PDF_DIR = Path("documents")
 EDUCATION_PDF_OVERRIDES = {
@@ -451,6 +533,126 @@ def find_education_pdf(grade_code, subject_code, resource_code, term_code):
         filename = (
             f"{grade_code}-{subject_code}-{resource_code}{term_code}.pdf"
         )
+    path = EDUCATION_PDF_DIR / filename
+    return path if path.is_file() else None
+
+
+async def send_education_pdf(message, pdf_path, grade, subject, term, resource):
+'()*+,;=:@%-]*)?\.pdf(?:\?[A-Za-z0-9._~!# Local PDF files are sent directly in Telegram when available.
+# Add files to the documents/ folder using the naming convention below.
+EDUCATION_PDF_DIR = Path("documents")
+EDUCATION_PDF_OVERRIDES = {
+    ("4am", "mathematiques", "e", "1"): "dzexams-4am-mathematiques.pdf",
+}
+
+
+def find_education_pdf(grade_code, subject_code, resource_code, term_code):
+    filename = EDUCATION_PDF_OVERRIDES.get(
+        (grade_code, subject_code, resource_code, term_code)
+    )
+    if not filename:
+        filename = (
+            f"{grade_code}-{subject_code}-{resource_code}{term_code}.pdf"
+        )
+    path = EDUCATION_PDF_DIR / filename
+    return path if path.is_file() else None
+
+
+async def send_education_pdf(message, pdf_path, grade, subject, term, resource):
+'()*+,;=:@/?%-]*)?""",
+        text,
+        re.I
+    ):
+        link = urljoin(page_url, raw)
+        if _is_allowed_education_url(link) and link not in candidates:
+            candidates.append(link)
+    return candidates, links
+
+
+def _download_pdf(url, target_dir):
+    if not _is_allowed_education_url(url):
+        return None
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; NoorEducationBot/1.0)"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=35) as response:
+            final_url = response.geturl()
+            if not _is_allowed_education_url(final_url):
+                return None
+            content_type = response.headers.get("Content-Type", "").lower()
+            data = response.read(MAX_EDUCATION_PDF_BYTES + 1)
+        if len(data) < 5 or len(data) > MAX_EDUCATION_PDF_BYTES:
+            return None
+        if not data.startswith(b"%PDF-"):
+            return None
+        filename = Path(unquote(urlparse(final_url).path)).name or "document.pdf"
+        filename = re.sub(r"[^A-Za-z0-9._-]+", "_", filename)
+        if not filename.lower().endswith(".pdf"):
+            filename += ".pdf"
+        output = Path(target_dir) / filename
+        output.write_bytes(data)
+        return output
+    except Exception:
+        logging.exception("DzExams PDF download failed: %s", url)
+        return None
+
+
+def fetch_education_pdf(category_url):
+    """Find and download one permitted PDF for the selected DzExams category."""
+    temp_dir = tempfile.mkdtemp(prefix="dzexams_pdf_")
+    try:
+        page_url, page_data, content_type = _fetch_page(category_url)
+        if "pdf" in content_type and page_data.startswith(b"%PDF-"):
+            direct = Path(temp_dir) / "resource.pdf"
+            direct.write_bytes(page_data)
+            return temp_dir, direct
+
+        direct_candidates, links = _pdf_candidates(page_url, page_data)
+        for pdf_url in direct_candidates[:12]:
+            path = _download_pdf(pdf_url, temp_dir)
+            if path:
+                return temp_dir, path
+
+        # Visit a small number of resource detail pages, not the whole site.
+        category_path = urlparse(page_url).path.rstrip("/")
+        detail_pages = []
+        for link in links:
+            parsed = urlparse(link)
+            path = parsed.path.rstrip("/")
+            if path == category_path or path.startswith(category_path + "/"):
+                continue
+            if path in ("/", "/ar", "/ar/bem", "/ar/bac"):
+                continue
+            if link not in detail_pages and not path.lower().endswith((".jpg", ".png", ".webp")):
+                detail_pages.append(link)
+
+        for detail_url in detail_pages[:12]:
+            try:
+                detail_final, detail_data, detail_type = _fetch_page(detail_url)
+                pdfs, _ = _pdf_candidates(detail_final, detail_data)
+                for pdf_url in pdfs[:5]:
+                    path = _download_pdf(pdf_url, temp_dir)
+                    if path:
+                        return temp_dir, path
+            except Exception:
+                logging.info("Skipping unavailable DzExams detail page: %s", detail_url)
+
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        return None, None
+    except Exception:
+        logging.exception("Could not inspect DzExams category: %s", category_url)
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        return None, None
+
+
+def find_education_pdf(grade_code, subject_code, resource_code, term_code):
+    filename = EDUCATION_PDF_OVERRIDES.get(
+        (grade_code, subject_code, resource_code, term_code)
+    )
+    if not filename:
+        filename = f"{grade_code}-{subject_code}-{resource_code}{term_code}.pdf"
     path = EDUCATION_PDF_DIR / filename
     return path if path.is_file() else None
 
@@ -819,43 +1021,56 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             grade_code, subject_code, term_code, resource_code
         )
 
-        # Send a real PDF attachment instead of a website link when the file
-        # exists in documents/. The website link remains the fallback.
-        pdf_path = find_education_pdf(
-            grade_code, subject_code, resource_code, term_code
-        )
-        if pdf_path:
-            await send_education_pdf(
-                message,
-                pdf_path,
-                context.user_data.get("edu_grade"),
-                context.user_data.get("edu_subject"),
-                context.user_data.get("edu_term"),
-                text
+        await message.reply_text("⏳ أبحث في DzExams عن ملف PDF قابل للتنزيل...")
+        temp_folder = None
+        try:
+            pdf_path = find_education_pdf(
+                grade_code, subject_code, resource_code, term_code
             )
-            await message.reply_text(
-                "تقدر ترجع وتختار مادة أو فصلاً آخر.",
-                reply_markup=education_keyboard([
-                    ["📚 المكتبة التعليمية"],
-                    ["🔙 القائمة الرئيسية"]
-                ])
-            )
-            context.user_data.clear()
-            return
+            if pdf_path is None:
+                temp_folder, pdf_path = await asyncio.to_thread(
+                    fetch_education_pdf, url
+                )
 
-        await message.reply_text(
-            "⚠️ لم أجد ملف PDF جاهزاً لهذا الاختيار حالياً.\n\n"
-            "لم أرسل لك رابطاً كما طلبت. جرّب مادة أو فصلاً آخر، "
-            "أو أعد المحاولة لاحقاً عندما يتوفر ملف PDF قابل للتنزيل."
-        )
-        await message.reply_text(
-            "اختر خدمة أخرى:",
-            reply_markup=education_keyboard([
-                ["📚 المكتبة التعليمية"],
-                ["🔙 القائمة الرئيسية"]
-            ])
-        )
-        context.user_data.clear()
+            if pdf_path:
+                await send_education_pdf(
+                    message,
+                    pdf_path,
+                    context.user_data.get("edu_grade"),
+                    context.user_data.get("edu_subject"),
+                    context.user_data.get("edu_term"),
+                    text
+                )
+                await message.reply_text(
+                    "✅ تم جلب ملف PDF وإرساله مباشرة.\n"
+                    "تقدر ترجع وتختار مادة أو فصلاً آخر.",
+                    reply_markup=education_keyboard([
+                        ["📚 المكتبة التعليمية"],
+                        ["🔙 القائمة الرئيسية"]
+                    ])
+                )
+            else:
+                await message.reply_text(
+                    "⚠️ لم أجد لهذا الاختيار ملف PDF متاحاً للتنزيل حالياً.\n"
+                    "لم أرسل أي رابط. جرّب فصلاً أو مادة أخرى."
+                )
+                await message.reply_text(
+                    "اختر خدمة أخرى:",
+                    reply_markup=education_keyboard([
+                        ["📚 المكتبة التعليمية"],
+                        ["🔙 القائمة الرئيسية"]
+                    ])
+                )
+        except Exception as error:
+            logging.exception("Education PDF workflow failed")
+            await message.reply_text(
+                "❌ حدث خطأ أثناء جلب ملف PDF. لم أرسل رابطاً. "
+                "حاول مرة أخرى لاحقاً."
+            )
+        finally:
+            if temp_folder:
+                shutil.rmtree(temp_folder, ignore_errors=True)
+            context.user_data.clear()
         return
 
     if text == "🔙 القائمة الرئيسية":
