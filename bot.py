@@ -93,7 +93,9 @@ SERVICE_BUTTONS = set(AI_MODES) | {
     "🏫 التعليم الابتدائي",
     "🏫 التعليم المتوسط",
     "🏫 التعليم الثانوي",
-    "🔙 القائمة الرئيسية"
+    "🔙 القائمة الرئيسية",
+    "🎓 مواضيع وحلول البيام",
+    "🎓 مواضيع وحلول البكالوريا"
 }
 
 
@@ -605,6 +607,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["edu_step"] = "grade"
         context.user_data["edu_level"] = text
         rows = [[name] for name, code in EDU_LEVELS[text]]
+        if text == "🏫 التعليم المتوسط":
+            rows.append(["🎓 مواضيع وحلول البيام"])
+        elif text == "🏫 التعليم الثانوي":
+            rows.append(["🎓 مواضيع وحلول البكالوريا"])
         rows.append(["⬅️ رجوع"])
         await message.reply_text(
             f"{text}\n\nاختر السنة الدراسية:",
@@ -623,6 +629,28 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ["🏫 التعليم الثانوي"],
                 ["🔙 القائمة الرئيسية"]
             ])
+        )
+        return
+
+    if text == "🎓 مواضيع وحلول البيام":
+        await message.reply_text(
+            "🎓 مواضيع شهادة التعليم المتوسط مع التصحيح النموذجي لجميع المواد:",
+            disable_web_page_preview=True
+        )
+        await message.reply_text(
+            f"{DZEXAMS_BASE}/bem",
+            disable_web_page_preview=True
+        )
+        return
+
+    if text == "🎓 مواضيع وحلول البكالوريا":
+        await message.reply_text(
+            "🎓 مواضيع شهادة البكالوريا مع التصحيح النموذجي لجميع المواد:",
+            disable_web_page_preview=True
+        )
+        await message.reply_text(
+            f"{DZEXAMS_BASE}/bac",
+            disable_web_page_preview=True
         )
         return
 
