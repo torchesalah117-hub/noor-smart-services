@@ -1,8 +1,6 @@
 
 python-telegram-bot==21.10
 groq
-ddgs
-pypdf
 yt-dlp[default]
 Pillow
 
