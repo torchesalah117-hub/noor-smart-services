@@ -331,29 +331,107 @@ async def send_downloaded_files(message, url):
 
 
 
-# =============== DZEXAMS BROWSER ===============
+# =============== EDUCATION PLATFORM ===============
 
 DZEXAMS_BASE = "https://www.dzexams.com/ar"
-DZEXAMS_PAGES = {
-    ("1 متوسط", "📐 الرياضيات", "📝 فروض الفصل الأول"):
-        f"{DZEXAMS_BASE}/1am/mathematiques/d1",
-    ("1 متوسط", "📐 الرياضيات", "📝 اختبارات الفصل الأول"):
-        f"{DZEXAMS_BASE}/1am/mathematiques/e1",
-    ("1 متوسط", "📐 الرياضيات", "📝 فروض الفصل الثاني"):
-        f"{DZEXAMS_BASE}/1am/mathematiques/d2",
-    ("1 متوسط", "📐 الرياضيات", "📝 اختبارات الفصل الثاني"):
-        f"{DZEXAMS_BASE}/1am/mathematiques/e2",
-    ("1 متوسط", "📐 الرياضيات", "📝 فروض الفصل الثالث"):
-        f"{DZEXAMS_BASE}/1am/mathematiques/d3",
-    ("1 متوسط", "📐 الرياضيات", "📝 اختبارات الفصل الثالث"):
-        f"{DZEXAMS_BASE}/1am/mathematiques/e3",
-    ("1 متوسط", "📐 الرياضيات", "📖 دروس وتمارين"):
-        f"{DZEXAMS_BASE}/1am/mathematiques/cours",
+
+EDU_LEVELS = {
+    "🏫 التعليم الابتدائي": [
+        ("1 ابتدائي", "1ap"),
+        ("2 ابتدائي", "2ap"),
+        ("3 ابتدائي", "3ap"),
+        ("4 ابتدائي", "4ap"),
+        ("5 ابتدائي", "5ap"),
+    ],
+    "🏫 التعليم المتوسط": [
+        ("1 متوسط", "1am"),
+        ("2 متوسط", "2am"),
+        ("3 متوسط", "3am"),
+        ("4 متوسط", "4am"),
+    ],
+    "🏫 التعليم الثانوي": [
+        ("1 ثانوي", "1as"),
+        ("2 ثانوي", "2as"),
+        ("3 ثانوي", "3as"),
+    ],
+}
+
+EDU_SUBJECTS = {
+    "primary": [
+        ("📐 الرياضيات", "mathematiques"),
+        ("📖 اللغة العربية", "arabe"),
+        ("🇫🇷 اللغة الفرنسية", "francais"),
+        ("🇬🇧 اللغة الإنجليزية", "anglais"),
+        ("🕌 التربية الإسلامية", "education-islamique"),
+        ("🏛️ التربية المدنية", "education-civique"),
+        ("🔬 التربية العلمية والتكنولوجية", "education-scientifique"),
+        ("🎨 التربية الفنية", "education-artistique"),
+        ("🎵 التربية الموسيقية", "education-musicale"),
+        ("🗣️ اللغة الأمازيغية", "tamazight"),
+    ],
+    "middle": [
+        ("📐 الرياضيات", "mathematiques"),
+        ("📖 اللغة العربية", "arabe"),
+        ("🇫🇷 اللغة الفرنسية", "francais"),
+        ("🇬🇧 اللغة الإنجليزية", "anglais"),
+        ("🗺️ التاريخ والجغرافيا", "histoire-geographie"),
+        ("⚛️ العلوم الفيزيائية", "physique"),
+        ("🧬 علوم الطبيعة والحياة", "sciences"),
+        ("🕌 التربية الإسلامية", "education-islamique"),
+        ("🏛️ التربية المدنية", "education-civique"),
+        ("🗣️ اللغة الأمازيغية", "tamazight"),
+        ("💻 الإعلام الآلي", "informatique"),
+        ("🎨 التربية الفنية", "education-artistique"),
+        ("🎵 التربية الموسيقية", "education-musicale"),
+    ],
+    "secondary": [
+        ("📐 الرياضيات", "mathematiques"),
+        ("📖 اللغة العربية", "arabe"),
+        ("🇫🇷 اللغة الفرنسية", "francais"),
+        ("🇬🇧 اللغة الإنجليزية", "anglais"),
+        ("🗺️ التاريخ والجغرافيا", "histoire-geographie"),
+        ("⚛️ العلوم الفيزيائية", "physique"),
+        ("🧬 علوم الطبيعة والحياة", "sciences"),
+        ("🕌 العلوم الإسلامية", "education-islamique"),
+        ("🗣️ اللغة الأمازيغية", "tamazight"),
+        ("💻 الإعلام الآلي", "informatique"),
+        ("📊 الاقتصاد والمناجمنت", "economie"),
+        ("🧾 التسيير المحاسبي والمالي", "gestion-comptable"),
+        ("⚖️ القانون", "droit"),
+        ("🏗️ الهندسة المدنية", "genie-civil"),
+        ("⚙️ الهندسة الميكانيكية", "genie-mecanique"),
+        ("🔌 الهندسة الكهربائية", "genie-electrique"),
+        ("🧪 هندسة الطرائق", "genie-procedes"),
+        ("🇩🇪 اللغة الألمانية", "allemand"),
+        ("🇪🇸 اللغة الإسبانية", "espagnol"),
+        ("🇮🇹 اللغة الإيطالية", "italien"),
+        ("📚 الفلسفة", "philosophie"),
+        ("🎨 التربية الفنية", "education-artistique"),
+    ],
 }
 
 
 def education_keyboard(rows):
     return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+
+
+def education_level_group(level_name):
+    if "الابتدائي" in level_name:
+        return "primary"
+    if "المتوسط" in level_name:
+        return "middle"
+    return "secondary"
+
+
+def education_resource_url(grade_code, subject_code, term_code, resource_code):
+    subject_url = f"{DZEXAMS_BASE}/{grade_code}/{subject_code}"
+    if resource_code == "cours":
+        return f"{subject_url}/cours"
+    if resource_code == "all":
+        return subject_url
+    if grade_code.endswith("as"):
+        return f"{subject_url}/category/{resource_code}{term_code}"
+    return f"{subject_url}/{resource_code}{term_code}"
 
 
 # =============== USER STATISTICS ===============
@@ -497,21 +575,20 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if text == "🎓 التعليم والدراسة":
         context.user_data.clear()
-        keyboard = education_keyboard([
-            ["🧠 حل التمارين بالذكاء الاصطناعي"],
-            ["📚 تصفح DzExams"],
-            ["🔙 القائمة الرئيسية"]
-        ])
         await message.reply_text(
-            "🎓 قسم التعليم والدراسة\n\n"
-            "اختر خدمة الحل بالذكاء الاصطناعي أو تصفح الموارد الرسمية من DzExams.",
-            reply_markup=keyboard
+            "🎓 منصة التعليم والدراسة\\n\\n"
+            "اختر الخدمة التي تحتاجها:",
+            reply_markup=education_keyboard([
+                ["🧠 حل التمارين بالذكاء الاصطناعي"],
+                ["📚 المكتبة التعليمية"],
+                ["🔙 القائمة الرئيسية"]
+            ])
         )
         return
 
-    if text == "📚 تصفح DzExams":
+    if text == "📚 المكتبة التعليمية":
         context.user_data.clear()
-        context.user_data["education_step"] = "level"
+        context.user_data["edu_step"] = "level"
         await message.reply_text(
             "🏫 اختر الطور الدراسي:",
             reply_markup=education_keyboard([
@@ -523,79 +600,179 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    education_levels = {
-        "🏫 التعليم الابتدائي": [
-            ("القسم التحضيري", "0ap"),
-            ("1 ابتدائي", "1ap"),
-            ("2 ابتدائي", "2ap"),
-            ("3 ابتدائي", "3ap"),
-            ("4 ابتدائي", "4ap"),
-            ("5 ابتدائي", "5ap"),
-            ("شهادة التعليم الابتدائي", "bep")
-        ],
-        "🏫 التعليم المتوسط": [
-            ("1 متوسط", "1am"),
-            ("2 متوسط", "2am"),
-            ("3 متوسط", "3am"),
-            ("4 متوسط", "4am"),
-            ("شهادة التعليم المتوسط", "bem")
-        ],
-        "🏫 التعليم الثانوي": [
-            ("1 ثانوي", "1as"),
-            ("2 ثانوي", "2as"),
-            ("3 ثانوي", "3as"),
-            ("شهادة البكالوريا", "bac")
-        ]
-    }
-
-    if text in education_levels:
+    if text in EDU_LEVELS:
         context.user_data.clear()
-        context.user_data["education_step"] = "grade"
-        context.user_data["education_level"] = text
-        grades = education_levels[text]
-        rows = [[name] for name, code in grades]
-        rows.append(["🔙 القائمة الرئيسية"])
+        context.user_data["edu_step"] = "grade"
+        context.user_data["edu_level"] = text
+        rows = [[name] for name, code in EDU_LEVELS[text]]
+        rows.append(["⬅️ رجوع"])
         await message.reply_text(
-            "📚 اختر السنة أو الشهادة:",
+            f"{text}\\n\\nاختر السنة الدراسية:",
             reply_markup=education_keyboard(rows)
         )
         return
 
-    education_grade_pages = {
-        "القسم التحضيري": "0ap",
-        "1 ابتدائي": "1ap",
-        "2 ابتدائي": "2ap",
-        "3 ابتدائي": "3ap",
-        "4 ابتدائي": "4ap",
-        "5 ابتدائي": "5ap",
-        "شهادة التعليم الابتدائي": "bep",
-        "1 متوسط": "1am",
-        "2 متوسط": "2am",
-        "3 متوسط": "3am",
-        "4 متوسط": "4am",
-        "شهادة التعليم المتوسط": "bem",
-        "1 ثانوي": "1as",
-        "2 ثانوي": "2as",
-        "3 ثانوي": "3as",
-        "شهادة البكالوريا": "bac"
-    }
-
-    if text in education_grade_pages:
-        code = education_grade_pages[text]
-        page_url = f"{DZEXAMS_BASE}/{code}"
-        level = context.user_data.get("education_level", "التعليم")
-        context.user_data["education_grade"] = text
-        context.user_data["education_step"] = "done"
+    if text == "⬅️ رجوع" and context.user_data.get("edu_step") == "grade":
+        context.user_data.clear()
+        context.user_data["edu_step"] = "level"
         await message.reply_text(
-            "✅ هذه صفحة المستوى الذي اخترته على DzExams:\n\n"
-            f"🏫 الطور: {level}\n"
-            f"📚 المستوى: {text}\n\n"
-            "ستجد داخل الصفحة المواد المتاحة، والدروس والملخصات "
-            "والتمارين والفروض والاختبارات حسب ما يوفره الموقع.\n\n"
-            f"{page_url}\n\n"
-            "ملاحظة: نرسل رابط الصفحة الرسمية، والملفات تُفتح من موقع DzExams نفسه.",
+            "🏫 اختر الطور الدراسي:",
+            reply_markup=education_keyboard([
+                ["🏫 التعليم الابتدائي"],
+                ["🏫 التعليم المتوسط"],
+                ["🏫 التعليم الثانوي"],
+                ["🔙 القائمة الرئيسية"]
+            ])
+        )
+        return
+
+    selected_grades = {
+        name: (level, code)
+        for level, grades in EDU_LEVELS.items()
+        for name, code in grades
+    }
+    if text in selected_grades and context.user_data.get("edu_step") == "grade":
+        level, grade_code = selected_grades[text]
+        context.user_data["edu_grade"] = text
+        context.user_data["edu_grade_code"] = grade_code
+        context.user_data["edu_step"] = "subject"
+        group = education_level_group(level)
+        rows = [[name] for name, code in EDU_SUBJECTS[group]]
+        rows.append(["⬅️ رجوع"])
+        await message.reply_text(
+            f"📚 السنة: {text}\\n\\nاختر المادة:",
+            reply_markup=education_keyboard(rows)
+        )
+        return
+
+    if text == "⬅️ رجوع" and context.user_data.get("edu_step") == "subject":
+        level = context.user_data.get("edu_level")
+        grades = EDU_LEVELS.get(level, [])
+        rows = [[name] for name, code in grades]
+        rows.append(["⬅️ رجوع"])
+        context.user_data["edu_step"] = "grade"
+        await message.reply_text(
+            "اختر السنة الدراسية:",
+            reply_markup=education_keyboard(rows)
+        )
+        return
+
+    current_group = education_level_group(
+        context.user_data.get("edu_level", "")
+    ) if context.user_data.get("edu_level") else None
+    subject_choices = dict(EDU_SUBJECTS.get(current_group, []))
+    if text in subject_choices and context.user_data.get("edu_step") == "subject":
+        context.user_data["edu_subject"] = text
+        context.user_data["edu_subject_code"] = subject_choices[text]
+        context.user_data["edu_step"] = "term"
+        await message.reply_text(
+            f"📘 المادة: {text}\\n\\nاختر الفصل الدراسي:",
+            reply_markup=education_keyboard([
+                ["الفصل الأول"],
+                ["الفصل الثاني"],
+                ["الفصل الثالث"],
+                ["كل الفصول"],
+                ["⬅️ رجوع"]
+            ])
+        )
+        return
+
+    if text == "⬅️ رجوع" and context.user_data.get("edu_step") == "term":
+        level = context.user_data.get("edu_level", "")
+        group = education_level_group(level)
+        rows = [[name] for name, code in EDU_SUBJECTS[group]]
+        rows.append(["⬅️ رجوع"])
+        context.user_data["edu_step"] = "subject"
+        await message.reply_text(
+            "اختر المادة:",
+            reply_markup=education_keyboard(rows)
+        )
+        return
+
+    term_codes = {
+        "الفصل الأول": "1",
+        "الفصل الثاني": "2",
+        "الفصل الثالث": "3",
+        "كل الفصول": "all"
+    }
+    if text in term_codes and context.user_data.get("edu_step") == "term":
+        context.user_data["edu_term"] = text
+        context.user_data["edu_term_code"] = term_codes[text]
+        context.user_data["edu_step"] = "resource"
+        await message.reply_text(
+            f"📚 {context.user_data.get('edu_grade')} - "
+            f"{context.user_data.get('edu_subject')}\\n"
+            f"🗓️ {text}\\n\\nاختر نوع المحتوى:",
+            reply_markup=education_keyboard([
+                ["📖 دروس وتمارين"],
+                ["📝 فروض"],
+                ["📄 اختبارات"],
+                ["📚 جميع موارد المادة"],
+                ["⬅️ رجوع"]
+            ])
+        )
+        return
+
+    if text == "⬅️ رجوع" and context.user_data.get("edu_step") == "resource":
+        context.user_data["edu_step"] = "term"
+        await message.reply_text(
+            "اختر الفصل الدراسي:",
+            reply_markup=education_keyboard([
+                ["الفصل الأول"],
+                ["الفصل الثاني"],
+                ["الفصل الثالث"],
+                ["كل الفصول"],
+                ["⬅️ رجوع"]
+            ])
+        )
+        return
+
+    resource_choices = {
+        "📖 دروس وتمارين": "cours",
+        "📝 فروض": "d",
+        "📄 اختبارات": "e",
+        "📚 جميع موارد المادة": "all"
+    }
+    if text in resource_choices and context.user_data.get("edu_step") == "resource":
+        grade_code = context.user_data.get("edu_grade_code")
+        subject_code = context.user_data.get("edu_subject_code")
+        term_code = context.user_data.get("edu_term_code", "all")
+        resource_code = resource_choices[text]
+
+        if resource_code in ("d", "e") and term_code == "all":
+            await message.reply_text(
+                "اختر فصلاً محدداً للفروض أو الاختبارات.",
+                reply_markup=education_keyboard([
+                    ["الفصل الأول"],
+                    ["الفصل الثاني"],
+                    ["الفصل الثالث"],
+                    ["⬅️ رجوع"]
+                ])
+            )
+            context.user_data["edu_step"] = "term"
+            return
+
+        url = education_resource_url(
+            grade_code, subject_code, term_code, resource_code
+        )
+        await message.reply_text(
+            "✅ وجدت القسم المطلوب على DzExams\\n\\n"
+            f"🏫 السنة: {context.user_data.get('edu_grade')}\\n"
+            f"📘 المادة: {context.user_data.get('edu_subject')}\\n"
+            f"🗓️ الفصل: {context.user_data.get('edu_term')}\\n"
+            f"📂 المحتوى: {text}\\n\\n"
+            "اضغط الرابط لعرض الملفات المتاحة وتحميلها من الموقع:",
             disable_web_page_preview=True
         )
+        await message.reply_text(url, disable_web_page_preview=True)
+        await message.reply_text(
+            "تقدر ترجع وتختار مادة أو فصلاً آخر.",
+            reply_markup=education_keyboard([
+                ["📚 المكتبة التعليمية"],
+                ["🔙 القائمة الرئيسية"]
+            ])
+        )
+        context.user_data.clear()
         return
 
     if text == "🔙 القائمة الرئيسية":
