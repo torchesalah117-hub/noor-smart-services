@@ -517,49 +517,7 @@ def _pdf_candidates(page_url, html_bytes):
     # Also detect PDF URLs written directly in scripts or page text.
     text = html_bytes.decode("utf-8", errors="replace")
     for raw in re.findall(
-        r"""(?:https?:)?//[A-Za-z0-9._-]+(?:/[A-Za-z0-9._~!# Local PDF files are sent directly in Telegram when available.
-# Add files to the documents/ folder using the naming convention below.
-EDUCATION_PDF_DIR = Path("documents")
-EDUCATION_PDF_OVERRIDES = {
-    ("4am", "mathematiques", "e", "1"): "dzexams-4am-mathematiques.pdf",
-}
-
-
-def find_education_pdf(grade_code, subject_code, resource_code, term_code):
-    filename = EDUCATION_PDF_OVERRIDES.get(
-        (grade_code, subject_code, resource_code, term_code)
-    )
-    if not filename:
-        filename = (
-            f"{grade_code}-{subject_code}-{resource_code}{term_code}.pdf"
-        )
-    path = EDUCATION_PDF_DIR / filename
-    return path if path.is_file() else None
-
-
-async def send_education_pdf(message, pdf_path, grade, subject, term, resource):
-'()*+,;=:@%-]*)?\.pdf(?:\?[A-Za-z0-9._~!# Local PDF files are sent directly in Telegram when available.
-# Add files to the documents/ folder using the naming convention below.
-EDUCATION_PDF_DIR = Path("documents")
-EDUCATION_PDF_OVERRIDES = {
-    ("4am", "mathematiques", "e", "1"): "dzexams-4am-mathematiques.pdf",
-}
-
-
-def find_education_pdf(grade_code, subject_code, resource_code, term_code):
-    filename = EDUCATION_PDF_OVERRIDES.get(
-        (grade_code, subject_code, resource_code, term_code)
-    )
-    if not filename:
-        filename = (
-            f"{grade_code}-{subject_code}-{resource_code}{term_code}.pdf"
-        )
-    path = EDUCATION_PDF_DIR / filename
-    return path if path.is_file() else None
-
-
-async def send_education_pdf(message, pdf_path, grade, subject, term, resource):
-'()*+,;=:@/?%-]*)?""",
+        r"""(?:(?:https?:)?//|/)[^\s"'<>]+?\.pdf(?:\?[^\s"'<>]*)?""",
         text,
         re.I
     ):
